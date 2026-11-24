@@ -63,7 +63,7 @@ var (
 	DetailDimStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("243"))
 
 	PopupBoxStyle = lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
+			Border(lipgloss.ThickBorder()).
 			BorderForeground(lipgloss.Color("73")).
 			Padding(0, 1)
 

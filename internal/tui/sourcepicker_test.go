@@ -700,12 +700,12 @@ func TestPickerBoxW(t *testing.T) {
 }
 
 // sepDashCount 找 popup tab 分隔线（连续 ─ 行），返回 ─ 个数。
-// 主界面日志区圆角边框（╭╮╰╯ 角 + ─）不算——按角字符排除。
+// 主界面日志区粗线边框（┏┓┗┛ 角 + ━）不算——按角字符排除。
 func sepDashCount(view string) int {
 	best := 0
 	for _, line := range strings.Split(view, "\n") {
 		clean := stripANSI(line)
-		if strings.ContainsAny(clean, "╭╮╰╯") {
+		if strings.ContainsAny(clean, "┏┓┗┛") {
 			continue
 		}
 		if c := strings.Count(clean, "─"); c > best {

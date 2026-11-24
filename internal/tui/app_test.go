@@ -57,7 +57,15 @@ func TestViewFillsWidth(t *testing.T) {
 	}
 }
 
-// 问题2: 日志区应有圆角边框盒（顶行嵌标题、底行嵌统计）
+// PopupBoxStyle 边框族钉死：粗线方角（┏┗），防止回退细线圆角。
+func TestPopupBoxStyleThickBorder(t *testing.T) {
+	out := PopupBoxStyle.Render("x")
+	if !strings.Contains(out, "┏") || !strings.Contains(out, "┗") {
+		t.Fatalf("PopupBoxStyle 边框应为粗线（┏/┗），got %q", out)
+	}
+}
+
+// 问题2: 日志区应有粗线边框盒（顶行嵌标题、底行嵌统计）
 func TestViewHasSeparators(t *testing.T) {
 	app := newTestApp()
 	view := app.View()
@@ -71,18 +79,18 @@ func TestViewHasSeparators(t *testing.T) {
 		t.Fatalf("View too short: %d lines", len(lines))
 	}
 	first := stripANSI(lines[0])
-	if !strings.HasPrefix(first, "╭─") {
-		t.Errorf("first line should be frame top (╭─), got %q", first)
+	if !strings.HasPrefix(first, "┏━") {
+		t.Errorf("first line should be frame top (┏━), got %q", first)
 	}
 	hasBottom := false
 	for _, line := range lines {
-		if strings.HasPrefix(stripANSI(line), "╰─") {
+		if strings.HasPrefix(stripANSI(line), "┗━") {
 			hasBottom = true
 			break
 		}
 	}
 	if !hasBottom {
-		t.Error("frame bottom (╰─) not found")
+		t.Error("frame bottom (┗━) not found")
 	}
 	if !strings.Contains(first, "LogView") {
 		t.Error("frame top should embed title")

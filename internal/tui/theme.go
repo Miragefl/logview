@@ -81,7 +81,7 @@ func ApplyTheme(cfg ThemeConfig) {
 
 	// 弹窗不铺背景色：透明浮层靠边框界定区域——边框用主题色暗化档（可见但不抢戏）
 	PopupBoxStyle = lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
+		Border(lipgloss.ThickBorder()).
 		BorderForeground(lipgloss.Color(darken(cfg.Accent, 0.55))).
 		Padding(0, 1)
 

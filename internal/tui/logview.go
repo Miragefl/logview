@@ -782,24 +782,24 @@ func abbreviateLogger(s string) string {
 	return b.String()
 }
 
-// frameTop 构造顶部边框行，标题嵌入：╭─ core ────╮。
+// frameTop 构造顶部边框行，标题嵌入：┏━ core ━━━━┓。
 func (a *App) frameTop(core string) string {
 	core = lipgloss.NewStyle().MaxWidth(a.width - 2).Render(core)
-	fill := a.width - displayWidth(core) - 3 // "╭─"占2列 + "╮"占1列
+	fill := a.width - displayWidth(core) - 3 // "┏━"占2列 + "┓"占1列
 	if fill < 0 {
 		fill = 0
 	}
-	return FrameStyle.Render("╭─") + core + FrameStyle.Render(strings.Repeat("─", fill)) + FrameStyle.Render("╮")
+	return FrameStyle.Render("┏━") + core + FrameStyle.Render(strings.Repeat("━", fill)) + FrameStyle.Render("┓")
 }
 
-// frameBottom 构造底部边框行，统计嵌入：╰─ core ────╯。
+// frameBottom 构造底部边框行，统计嵌入：┗━ core ━━━━┛。
 func (a *App) frameBottom(core string) string {
 	core = lipgloss.NewStyle().MaxWidth(a.width - 2).Render(core)
 	fill := a.width - displayWidth(core) - 3
 	if fill < 0 {
 		fill = 0
 	}
-	return FrameStyle.Render("╰─") + core + FrameStyle.Render(strings.Repeat("─", fill)) + FrameStyle.Render("╯")
+	return FrameStyle.Render("┗━") + core + FrameStyle.Render(strings.Repeat("━", fill)) + FrameStyle.Render("┛")
 }
 
 // padDisplayWidth ANSI 安全地把行补齐到指定显示宽度，保证右边框竖线对齐。
@@ -846,7 +846,7 @@ func (a *App) markListOverlay(cw int) string {
 	}
 	innerW = min(innerW+2, cw-6)
 	box := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
+		Border(lipgloss.ThickBorder()).
 		BorderForeground(SelectedBgColor).
 		PaddingLeft(1).PaddingRight(1).
 		Width(innerW)
