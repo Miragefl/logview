@@ -2008,7 +2008,9 @@ func (a *App) clearScreen() {
 	a.yankMsg = "屏幕已清空"
 }
 
-// escapeToNormal：Esc 逐层退出（详情面板 → 统计面板 → 清空搜索词并保持当前行）。
+// escapeToNormal：Esc 逐层退出（详情面板 → 统计面板 → 标记列表）。
+// esc-keep-search:不清搜索词——fview 全链 Esc 不清词(keybind-unify-r2 以 fview 为准),
+// 清词出口=搜索弹窗内清空输入+Enter/Esc(空查询经防抖 flush 生效)。
 func (a *App) escapeToNormal() {
 	if a.detailMode {
 		a.detailMode = false
@@ -2018,26 +2020,9 @@ func (a *App) escapeToNormal() {
 		a.statsPanel = false
 		return
 	}
-	if a.markListOpen { // A2：标记列表浮层（Esc 逐级，先于清搜索词）
+	if a.markListOpen { // A2：标记列表浮层（Esc 逐级）
 		a.markListOpen = false
 		return
-	}
-	if a.searchInput != "" {
-		var curLine *model.ParsedLine
-		if a.cursor >= 0 && a.cursor < len(a.filteredView) {
-			curLine = a.filteredView[a.cursor]
-		}
-		a.searchInput = ""
-		a.chunkTok++ // 作废在途分帧刷新(其查询条件已清空)
-		a.recomputeView()
-		if curLine != nil {
-			for i, l := range a.filteredView {
-				if l == curLine {
-					a.cursor = i
-					break
-				}
-			}
-		}
 	}
 }
 

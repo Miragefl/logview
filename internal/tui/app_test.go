@@ -595,3 +595,25 @@ func TestHelpLegacyKeysClose(t *testing.T) {
 		t.Fatal("按 Enter 应关闭帮助弹窗")
 	}
 }
+
+// esc-keep-search:主界面 Esc 保留搜索条件(对齐 fview——Esc 全链不清词,清词走弹窗内清空输入)。
+func TestEscKeepsSearch(t *testing.T) {
+	app := newTestApp()
+	app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	for _, r := range "INFO" {
+		app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	app.Update(tea.KeyMsg{Type: tea.KeyEnter}) // 生效并关弹窗
+	hits := len(app.filteredView)
+	if app.searchInput != "INFO" || hits == 0 {
+		t.Fatalf("前置:搜索应生效 searchInput=%q hits=%d", app.searchInput, hits)
+	}
+
+	app.Update(tea.KeyMsg{Type: tea.KeyEscape}) // 主界面 Esc:只退出浮层,不清词
+	if app.searchInput != "INFO" {
+		t.Fatalf("Esc 应保留搜索词,got %q", app.searchInput)
+	}
+	if len(app.filteredView) != hits {
+		t.Fatalf("Esc 应保留过滤结果: before=%d after=%d", hits, len(app.filteredView))
+	}
+}
