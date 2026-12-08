@@ -10,7 +10,7 @@ import (
 // usageScore 薄包装（仅测试使用）：读 key 的当前衰减频次。
 func usageScore(key string) float64 { return usage.Score(key) }
 
-// 热点排序：频次降序、同频名称序、常用项带 ★ 标记。
+// 热点排序：频次降序、同频名称序，常用项置 hot 标志。
 func TestSortCandidatesHot(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	resetUsageForTest()
@@ -29,11 +29,16 @@ func TestSortCandidatesHot(t *testing.T) {
 	if got[0].value != "lane" || got[1].value != "ht-1" || got[2].value != "alpha" || got[3].value != "beta" {
 		t.Fatalf("热点排序错误: %v", got)
 	}
-	if !strings.HasPrefix(got[0].label, "★") {
-		t.Fatalf("常用项应有 ★ 标记: %q", got[0].label)
+	if !got[0].hot || !got[1].hot {
+		t.Fatalf("常用项应置 hot 标志: %+v", got[:2])
 	}
-	if strings.HasPrefix(got[2].label, "★") {
-		t.Fatal("未用项不应有 ★ 标记")
+	if got[2].hot || got[3].hot {
+		t.Fatal("未用项不应置 hot 标志")
+	}
+	for _, c := range got {
+		if strings.Contains(c.label, "★") {
+			t.Fatalf("label 不应再拼 ★ 前缀: %q", c.label)
+		}
 	}
 }
 
@@ -49,8 +54,8 @@ func TestSSHCandidatesHotSorted(t *testing.T) {
 	if got[0].value != "lane" {
 		t.Fatalf("常用主机 lane 应排第一: %v", got)
 	}
-	if !strings.HasPrefix(got[0].label, "★") {
-		t.Fatalf("lane 应有 ★ 标记: %q", got[0].label)
+	if !got[0].hot {
+		t.Fatalf("lane 应置 hot 标志: %+v", got[0])
 	}
 }
 

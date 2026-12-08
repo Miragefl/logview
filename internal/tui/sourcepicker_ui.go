@@ -1473,7 +1473,7 @@ func breadcrumbChain(p string) string {
 	return strings.Join(parts, " ")
 }
 
-// renderCandidateListMark 渲染 context 列表（当前 context 打 ✓ 标）。
+// renderCandidateListMark 渲染 context 列表（当前 context 打 ✓ 标，常用项开 ★ 槽位）。
 func renderCandidateListMark(cands []sourceCandidate, cursor int, current, filter string) string {
 	var b strings.Builder
 	start, end := scrollWindow(len(cands), cursor, 8)
@@ -1484,17 +1484,25 @@ func renderCandidateListMark(cands []sourceCandidate, cursor int, current, filte
 			prefix = SelArrowStyle.Render("▶ ")
 			labelStyle = SelArrowStyle // 光标行文字高亮（橙色粗体，与 ▶ 同色系）
 		}
+		// ★ 固定槽位：不常用行留两列空格，名字起始列不因常用与否偏移
+		hotSlot := "  "
+		if cands[i].hot {
+			hotSlot = HotMarkStyle.Render("★") + " "
+		}
 		mark := "  "
 		if cands[i].value == current {
 			mark = DetailLabelStyle.Render("✓ ")
 		}
-		b.WriteString(prefix + " " + mark + hlLabel(cands[i].label, filter, labelStyle) + "\n")
+		b.WriteString(prefix + hotSlot + mark + hlLabel(cands[i].label, filter, labelStyle) + "\n")
 	}
 	if len(cands) > end {
 		b.WriteString(keycapHint(fmt.Sprintf("   …共%d项", len(cands))) + "\n")
 	}
 	return b.String()
 }
+
+// HotMarkStyle 常用 ★ 标记样式：暖橙 215 非粗体，弱于光标 ▶（214 粗体）、区别于过滤命中金粗体。
+var HotMarkStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("215"))
 
 // FilterHitStyle 过滤命中段样式(tui-picker-unify:金粗体,fview kw-hit 同位语义)。
 var FilterHitStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#e2b93b"))
@@ -1524,13 +1532,18 @@ func candidateLabelStyle(label string) lipgloss.Style {
 	return DetailValueStyle
 }
 
-// renderCandidateList 渲染候选列表（可滚动窗口，勾选态仅 k8s 多选用）。
+// renderCandidateList 渲染候选列表（可滚动窗口，勾选态仅 k8s 多选用；常用项开 ★ 槽位）。
 func renderCandidateList(cands []sourceCandidate, cursor int, checked map[string]bool, maxRows int, filter string) string {
 	var b strings.Builder
 	start, end := scrollWindow(len(cands), cursor, maxRows)
 	for i := start; i < end; i++ {
 		prefix := "  "
 		labelStyle := candidateLabelStyle(cands[i].label)
+		// ★ 固定槽位：不常用行留两列空格，名字起始列不因常用与否偏移
+		hotSlot := "  "
+		if cands[i].hot {
+			hotSlot = HotMarkStyle.Render("★") + " "
+		}
 		mark := "  "
 		if checked != nil && checked[cands[i].value] {
 			mark = DetailLabelStyle.Render("✓ ")
@@ -1539,7 +1552,7 @@ func renderCandidateList(cands []sourceCandidate, cursor int, checked map[string
 			prefix = SelArrowStyle.Render("▶ ")
 			labelStyle = SelArrowStyle // 光标行文字高亮（橙色粗体，与 ▶ 同色系）
 		}
-		b.WriteString(prefix + " " + mark + hlLabel(cands[i].label, filter, labelStyle) + "\n")
+		b.WriteString(prefix + hotSlot + mark + hlLabel(cands[i].label, filter, labelStyle) + "\n")
 	}
 	if len(cands) > end {
 		b.WriteString(keycapHint(fmt.Sprintf("   …共%d项", len(cands))) + "\n")

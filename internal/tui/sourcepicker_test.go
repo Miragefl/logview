@@ -746,8 +746,8 @@ func TestPickerDynamicWidthRender(t *testing.T) {
 		t.Fatal("超宽 FRP 连接被 wrap，label 未整行出现")
 	}
 
-	// ②sep 线 ─ 个数 == 光标行显示宽（label+前缀 5）：box 精确贴合内容
-	if want := displayWidth(label) + 5; sepDashCount(view) != want {
+	// ②sep 线 ─ 个数 == 光标行显示宽（label+前缀 6）：box 精确贴合内容
+	if want := displayWidth(label) + 6; sepDashCount(view) != want {
 		t.Errorf("sep 线 ─ 数 = %d, want %d（内容驱动撑宽）", sepDashCount(view), want)
 	}
 

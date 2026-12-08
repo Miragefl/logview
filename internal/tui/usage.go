@@ -26,8 +26,8 @@ const (
 // BumpUsage 记录一次使用（薄包装转共享包，调用面不动）。
 func BumpUsage(key string) { usage.Bump(key) }
 
-// sortCandidatesHot 候选按（衰减频次降序, 名称升序）排序；带 hot 标记（★ 前缀给常用项 label）。
-func sortCandidatesHot(items []sourceCandidate, keyPrefix string, mark bool) []sourceCandidate {
+// sortCandidatesHot 候选按（衰减频次降序, 名称升序）排序；常用项置 hot 标志（渲染层据此开 ★ 槽位，不再拼 label）。
+func sortCandidatesHot(items []sourceCandidate, keyPrefix string, flagHot bool) []sourceCandidate {
 	if len(items) == 0 {
 		return items
 	}
@@ -54,8 +54,8 @@ func sortCandidatesHot(items []sourceCandidate, keyPrefix string, mark bool) []s
 		// 而读取用带亚秒的 now 惰性衰减,刚用过一次的词读回 0.9999x < 1
 		// (7 天半衰期下的亚秒幻影衰减),严格 >= 1 会让 ★ 在新机器上永不点亮。
 		// 0.99 只影响 ★ 点亮门槛,不影响排序本身。
-		if mark && r.score >= 0.99 {
-			it.label = "★ " + it.label
+		if flagHot && r.score >= 0.99 {
+			it.hot = true
 		}
 		out[i] = it
 	}

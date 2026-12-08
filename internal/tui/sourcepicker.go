@@ -20,9 +20,11 @@ import (
 // 候选查询（kubectl）异步执行，结果经 candidatesMsg 回填，避免阻塞渲染。
 
 type sourceCandidate struct {
-	label string // 展示文本
-	value string // 提交值（k8s: kind/name；本地：路径；ssh: host）
-	dir   bool   // 目录条目（浏览态 Enter 进入而非打开）
+	label     string // 展示文本
+	value     string // 提交值（k8s: kind/name；本地：路径；ssh: host）
+	dir       bool   // 目录条目（浏览态 Enter 进入而非打开）
+	hot       bool   // 常用（衰减分 ≥ 0.99），渲染层据此开 ★ 槽位，不再拼进 label
+	secondary string // 右侧暗色辅列（FRP:类型 + 参数）；空 = 该列表单列
 }
 
 type candidatesMsg struct {
