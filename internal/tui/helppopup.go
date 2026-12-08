@@ -52,7 +52,8 @@ func helpSections() []helpSection {
 }
 
 // popupDesc 界面表里触发键为 key 的那条绑定的说明;takeLong 时取补充说明 Long。
-// 表里没有该键时返回带 ? 的占位符,测试据此报警(说明文案与表漂移了)。
+// 表里没有该键时返回带 ? 的占位符——TestHelpGeneratedComplete 会断言"弹窗内"清单
+// 逐部件键帽与主界面条目完整出现,占位符与静默消失都在那里红。
 func popupDesc(c Ctx, key string, takeLong bool) string {
 	for _, b := range bindings(c) {
 		for _, k := range b.Keys {

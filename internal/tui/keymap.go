@@ -161,7 +161,7 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"n", "N"}, Desc: "下一个 / 上一个匹配", Long: "搜索或高亮的命中", Tier: TierAdv, Group: "搜索与过滤"},
 		{Keys: []string{"ctrl+h"}, Desc: "高亮关键词", Long: "自动带入光标处的词或选区", Tier: TierAdv, Group: "搜索与过滤"},
 		{Keys: []string{"ctrl+x"}, Desc: "隐藏关键词", Long: "自动带入光标处的词或选区", Tier: TierAdv, Group: "搜索与过滤"},
-		{Keys: []string{"+", "-"}, Desc: "上下文混入", Long: "显示命中行前后各 N 行;Enter 生效", Tier: TierAdv, Group: "搜索与过滤"},
+		{Keys: []string{"+", "-"}, Desc: "上下文混入", Long: "+N 当前行之后、-N 之前 N 行;Enter 生效,需先有搜索或过滤", Tier: TierAdv, Group: "搜索与过滤"},
 		{Keys: []string{"esc"}, Desc: "退出混入 / 关闭浮层", Long: "有混入先退混入,否则依次关闭统计、标记列表", Tier: TierAdv, Group: "搜索与过滤"},
 		{Keys: []string{"v", "V"}, Desc: "字符选择 / 行选择", Tier: TierAdv, Group: "选择与复制"},
 		{Keys: []string{"y", "yy"}, Show: "yy", Desc: "复制当前行", Long: "在字段栏内复制该栏的值", Tier: TierAdv, Group: "选择与复制"},

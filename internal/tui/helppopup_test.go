@@ -25,14 +25,54 @@ func helpText() string {
 // 文案:该有的有,漂移与开发者词汇没有。
 func TestHelpGeneratedWording(t *testing.T) {
 	s := helpText()
-	for _, want := range []string{"级别过滤", "D 全部", "切换类别", "需已选 context", "上下文混入", "删词", "上级", "标记列表", "路径直达", "重复移动"} {
+	for _, want := range []string{"级别过滤", "D 全部", "切换类别", "需已选 context", "上下文混入", "删词", "上级", "标记列表", "路径直达", "重复移动", "需先有搜索或过滤"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("帮助应含 %q:\n%s", want, s)
 		}
 	}
-	for _, bad := range []string{"count 前缀", "子序列", "starFields", "pending", "handler", "切分类", "仅DEBUG", "q 退出"} {
+	for _, bad := range []string{"count 前缀", "子序列", "starFields", "pending", "handler", "切分类", "仅DEBUG", "q 退出", "前后各 N 行"} {
 		if strings.Contains(s, bad) {
 			t.Errorf("帮助不应含 %q", bad)
+		}
+	}
+}
+
+// 生成层的两条静默漂移路径都要能红:弹窗内清单部件引用失效会渲染成 "?键名" 占位;
+// 主界面进阶键 Group 拼错/留空/分组未登记 helpGroupOrder 会让条目静默消失。
+func TestHelpGeneratedComplete(t *testing.T) {
+	// (a) 弹窗内清单逐部件:段首键帽不得带 ? 占位(keycapOf 没找到时的报警形态)
+	for _, e := range popupHelpLines() {
+		for _, part := range strings.Split(e.desc, " · ") {
+			cap := part
+			if i := strings.IndexByte(part, ' '); i >= 0 {
+				cap = part[:i]
+			}
+			if strings.HasPrefix(cap, "?") {
+				t.Errorf("弹窗内 %q 的部件键帽 %q 带 ? 占位:引用的键或说明与表漂移了", e.key, cap)
+			}
+		}
+	}
+	// (b) 主界面全部非隐藏条目(核心 + 进阶)必须出现在"弹窗内"之前的分组里,
+	// 以提示条同款格式逐条比对——任何一条因分组名写错而消失都要红。
+	secs := helpSections()
+	var b strings.Builder
+	for _, sec := range secs[:len(secs)-1] {
+		b.WriteString(sec.title + "\n")
+		for _, it := range sec.items {
+			b.WriteString(it.key + " " + it.desc + "\n")
+			if it.long != "" {
+				b.WriteString(it.long + "\n")
+			}
+		}
+	}
+	body := b.String()
+	for _, bnd := range bindings(CtxMain) {
+		if bnd.Tier == TierHidden {
+			continue
+		}
+		line := keyLabel(bnd) + " " + bnd.Desc
+		if !strings.Contains(body, line) {
+			t.Errorf("主界面条目 %q 没出现在帮助里:Group 拼错/留空或未登记 helpGroupOrder(Tier=%d)", line, bnd.Tier)
 		}
 	}
 }
