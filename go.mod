@@ -4,7 +4,6 @@ go 1.26.3
 
 require (
 	github.com/99designs/keyring v1.2.2
-	github.com/charmbracelet/bubbles v1.0.0
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/lipgloss v1.1.0
 	github.com/creack/pty v1.1.24
