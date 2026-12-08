@@ -1298,6 +1298,13 @@ func (a *App) confirmSourcePicker() tea.Cmd {
 	return nil
 }
 
+// frpPrompt FRP 表单单步提示：name 为输入行左侧定宽标签，hint 为输入行下方
+// 暗色说明行（空则不出此行）。替代旧的「标签（括号说明）+ 输入同行」写法(picker-align)。
+type frpPrompt struct {
+	name string
+	hint string
+}
+
 // buildSourcePickerLines 渲染选择器（inline popup）。
 func (a *App) buildSourcePickerLines(vl int) []string {
 	var content strings.Builder
@@ -1365,7 +1372,7 @@ func (a *App) buildSourcePickerLines(vl int) []string {
 		if a.pickerSSHHost == "" {
 			if a.pickerSSHInputMode { // A3：新增主机表单（fview 同款单字段，Enter 保存/Esc 取消）
 				hostLine := a.inputLine(a.pickerHostInput, a.pickerHostCursor, "user@host[:port] 回车保存")
-				content.WriteString(DetailLabelStyle.Render("新增主机: ") + hostLine + "\n\n")
+				content.WriteString(DetailLabelStyle.Render(padDisplayWidth("新增主机", 12)) + hostLine + "\n\n") // 标签定宽 12(picker-align)
 			} else { // tui-picker-unify 过滤态:无框打字+⌕ 回显(Final Review I5)
 				if a.pickerDirFilter != "" {
 					content.WriteString(keycapHint(" ⌕ "+a.pickerDirFilter) + "\n\n")
@@ -1401,27 +1408,40 @@ func (a *App) buildSourcePickerLines(vl int) []string {
 				content.WriteString(renderCandidateList(cands, a.pickerCursor, nil, 10, a.pickerDirFilter, a.width-8))
 			}
 		case 1: // L1：新建表单（官方字段逐项收集，tcp/stcp 步骤集不同）
-			prompts := map[string][]string{
+			// 标签定宽 12、说明文字另起暗色行(picker-align);步骤下标与顺序不变(frpSeedStepInput 按下标预填)
+			prompts := map[string][]frpPrompt{
 				frp.TypeTCP: {
-					"连接类型", "serverAddr（frps 地址 host[:port]）", "token（可空）",
-					"remotePort（frps 暴露端口）", "ssh 用户名", "别名（可空，展示用）",
+					{"连接类型", ""},
+					{"serverAddr", "frps 地址,host[:port],默认端口 7000"},
+					{"token", "可空"},
+					{"remotePort", "frps 暴露端口"},
+					{"ssh 用户名", "空默认 root"},
+					{"别名", "可空,展示用"},
 				},
 				frp.TypeSTCP: {
-					"连接类型", "serverAddr（frps 地址 host[:port]）", "token（可空）",
-					"secretKey（与远端 stcp 的 sk 一致）",
-					"serverName（远端 stcp 服务名，即 proxies.name）", "ssh 用户名", "别名（可空，展示用）",
+					{"连接类型", ""},
+					{"serverAddr", "frps 地址,host[:port],默认端口 7000"},
+					{"token", "可空"},
+					{"secretKey", "与远端 stcp 的 sk 一致"},
+					{"serverName", "远端 stcp 服务名,即 proxies.name"},
+					{"ssh 用户名", "空默认 root"},
+					{"别名", "可空,展示用"},
 				},
 			}
 			pl := prompts[a.pickerFRPFormType]
 			if len(pl) == 0 {
 				pl = prompts[frp.TypeSTCP]
 			}
-			prompt := "连接类型"
+			p := frpPrompt{name: "连接类型"}
 			if a.pickerFRPStep < len(pl) {
-				prompt = pl[a.pickerFRPStep]
+				p = pl[a.pickerFRPStep]
 			}
-			content.WriteString(DetailLabelStyle.Render(prompt+": ") +
-				a.inputLine(a.pickerFRPInput, a.pickerFRPCursor, "") + "\n\n")
+			content.WriteString(DetailLabelStyle.Render(padDisplayWidth(p.name, 12)) +
+				a.inputLine(a.pickerFRPInput, a.pickerFRPCursor, "") + "\n")
+			if p.hint != "" { // 说明行仅在 hint 非空时出现(step0 类型选择不掺说明)
+				content.WriteString(DetailDimStyle.Render(" "+p.hint) + "\n")
+			}
+			content.WriteString("\n")
 			if a.pickerFRPStep == 0 {
 				content.WriteString(renderCandidateList(cands, a.pickerCursor, nil, 8, a.pickerDirFilter, a.width-8))
 			}

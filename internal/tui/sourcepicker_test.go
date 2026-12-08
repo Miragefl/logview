@@ -730,7 +730,7 @@ func TestPickerDynamicWidthRender(t *testing.T) {
 	app := newTestApp()
 	app.width = 200
 	app.openSourcePicker(3)
-	app.pickerDirFilter = "frps" // 命中 label（serverAddr），hlLabel 产生 ANSI 高亮
+	app.pickerDirFilter = "frps" // 命中参数列(serverAddr)，hlLabel 产生 ANSI 高亮
 
 	label := padDisplayWidth(runewidth.Truncate(longAlias, 24, "…"), 24) + "  " + "stcp  secret-svc@frps.example.com"
 	view := app.View()

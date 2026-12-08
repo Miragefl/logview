@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/Miragefl/logview/internal/frp"
 	"github.com/muesli/termenv"
@@ -237,4 +238,95 @@ func TestFRPListNarrowNoWrap(t *testing.T) {
 	if n, wide := borderedOf(view), borderedOf(stripANSI(appWide.View())); n != wide {
 		t.Fatalf("窄屏弹窗行数 %d != 宽屏 %d(发生折行)", n, wide)
 	}
+}
+
+// lineCol 返回 stripped 行里 substr 首次出现的显示列(找不到返回 -1)。
+func lineCol(line, substr string) int {
+	i := strings.Index(line, substr)
+	if i < 0 {
+		return -1
+	}
+	return displayWidth(line[:i])
+}
+
+// FRP 表单各步输入起始列一致(标签定宽 12 + 1),说明文字为输入行下方的独立行。
+func TestFRPFormInputColumnFixed(t *testing.T) {
+	setupFRPStore(t)
+	app := newTestApp()
+	app.openSourcePicker(3)
+	app.Update(tea.KeyMsg{Type: tea.KeyEnter}) // +new → step0
+	app.Update(tea.KeyMsg{Type: tea.KeyEnter}) // stcp → step1 serverAddr
+
+	var cols []int
+	for step := 1; step <= 5; step++ { // serverAddr/token/secretKey/serverName/user
+		typeRunes(app, "z")
+		zc, lc, hint := -1, -1, false
+		for _, l := range strings.Split(stripANSI(app.View()), "\n") {
+			if c := lineCol(l, "z"); c >= 0 {
+				zc = c
+				if step == 1 {
+					lc = lineCol(l, "serverAddr")
+				}
+			}
+			// 说明必须是独立于标签行的暗色行(改动前它裹在标签括号里,与标签同行)
+			if in := boxInterior(l); step == 1 && strings.Contains(in, "frps 地址") && !strings.Contains(in, "serverAddr") {
+				hint = true
+			}
+		}
+		if zc < 0 {
+			t.Fatalf("step %d 未找到输入字符", step)
+		}
+		if step == 1 && !hint {
+			t.Fatal("serverAddr 步应有独立说明行")
+		}
+		if step == 1 && (lc < 0 || zc-lc != 13) {
+			t.Fatalf("输入列应 = 标签列 + 13,实际 z=%d label=%d", zc, lc)
+		}
+		cols = append(cols, zc)
+		app.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	}
+	for _, c := range cols {
+		if c != cols[0] {
+			t.Fatalf("各步输入列不一致: %v", cols)
+		}
+	}
+}
+
+// step0(连接类型)无说明行:标签行后恰一个空行即类型候选。
+func TestFRPFormStep0NoHint(t *testing.T) {
+	setupFRPStore(t)
+	app := newTestApp()
+	app.openSourcePicker(3)
+	app.Update(tea.KeyMsg{Type: tea.KeyEnter}) // +new → step0
+	lines := strings.Split(stripANSI(app.View()), "\n")
+	for i, l := range lines {
+		if lineCol(l, "连接类型") >= 0 {
+			if strings.TrimSpace(boxInterior(lines[i+1])) != "" {
+				t.Fatalf("step0 标签后应为空行,实际 %q", boxInterior(lines[i+1]))
+			}
+			if !strings.Contains(boxInterior(lines[i+2]), "加密点对点") {
+				t.Fatalf("step0 类型候选应紧跟空行,实际 %q", boxInterior(lines[i+2]))
+			}
+			return
+		}
+	}
+	t.Fatal("未找到 连接类型 标签行")
+}
+
+// 新增主机表单与 FRP 表单同规:标签到输入列距 13。
+func TestSSHFormLabelAligned(t *testing.T) {
+	app := newTestApp()
+	app.openSourcePicker(2)
+	app.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	for _, l := range strings.Split(stripANSI(app.View()), "\n") {
+		lc, pc := lineCol(l, "新增主机"), lineCol(l, "user@host[:port]")
+		if lc < 0 || pc < 0 {
+			continue
+		}
+		if d := pc - lc; d != 13 {
+			t.Fatalf("标签到输入列距 = %d, want 13", d)
+		}
+		return
+	}
+	t.Fatal("未找到新增主机表单行")
 }
