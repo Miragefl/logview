@@ -367,6 +367,51 @@ func TestExportFailureAfterPath(t *testing.T) {
 	}
 }
 
+// 导出失败原因超长被截断时保留头尾（中段省略）：窄终端下末尾的原因仍可见，整行不超宽。
+func TestExportFailureKeepsReasonWhenTruncated(t *testing.T) {
+	app := newTestApp()
+	app.width = 60
+	app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
+	app.exportState.Done = true
+	app.exportState.Err = errors.New("create export file: open /var/lib/logview/exports/2026/12/logview-export-20261208.log: permission denied")
+	var fail string
+	for i, l := range strings.Split(stripANSI(app.View()), "\n") {
+		if in := boxInterior(l); strings.Contains(in, "导出失败") {
+			fail = in
+		}
+		if displayWidth(l) > 60 {
+			t.Fatalf("窄终端第 %d 行超宽 %d", i, displayWidth(l))
+		}
+	}
+	if fail == "" {
+		t.Fatalf("未找到导出失败行:\n%s", stripANSI(app.View()))
+	}
+	if !strings.Contains(fail, "✗ 导出失败: create") || !strings.Contains(fail, "…") || !strings.HasSuffix(strings.TrimRight(fail, " "), "permission denied") {
+		t.Fatalf("超长失败原因应保留头尾(开头 create / 中段 … / 末尾原因),实际 %q", fail)
+	}
+}
+
+// fitReasonLine：超长时保留头尾、中段省略（尾部拿 2/3 预算）；未超宽原样；整行恰不超 maxW。
+func TestFitReasonLine(t *testing.T) {
+	msg := "create export file: open /var/lib/logview/exports/2026/12/logview-export-20261208.log: permission denied"
+	// avail=41 → 预算 40:头 13 + … + 尾 27
+	if got := fitReasonLine("ERR: ", msg, 46); got != "ERR: create export…1208.log: permission denied" {
+		t.Fatalf("中段省略结果不符,got %q", got)
+	}
+	// 盒内宽 52:前缀 12 列 → avail=40 → 头 13 + … + 尾 26
+	got, want := fitReasonLine("✗ 导出失败: ", msg, 52), "✗ 导出失败: create export…208.log: permission denied"
+	if got != want {
+		t.Fatalf("got %q,want %q", got, want)
+	}
+	if got := fitReasonLine("ERR: ", "boom", 46); got != "ERR: boom" {
+		t.Fatalf("未超宽应原样返回,got %q", got)
+	}
+	// 中文按显示宽取尾部:整行恰为 maxW
+	if w := displayWidth(fitReasonLine("E: ", strings.Repeat("目录", 8)+": permission denied", 30)); w != 30 {
+		t.Fatalf("中文场景整行宽 %d,应为 30", w)
+	}
+}
+
 // 行详情面板有高度预算:长消息折行后总行数超过日志区时,盒不溢出(底边框完整),末行提示省略行数。
 func TestDetailPanelFitsHeight(t *testing.T) {
 	app := newTestApp()
