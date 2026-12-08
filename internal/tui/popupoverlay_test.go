@@ -341,20 +341,21 @@ func TestEncConfirmSingleLine(t *testing.T) {
 	}
 }
 
-// 导出失败提示在路径行之后(与旧版顺序一致)。
+// 导出失败提示在路径行之后(与旧版顺序一致);宽终端完整原因可见,窄终端不超宽。
 func TestExportFailureAfterPath(t *testing.T) {
 	app := newTestApp()
 	app.width = 160
 	app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
 	app.exportState.Done = true
-	app.exportState.Err = errors.New("permission denied")
+	longErr := errors.New("create export file: open /var/lib/logview/exports/2026/12/logview-export-20261208.log: permission denied")
+	app.exportState.Err = longErr
 	v := stripANSI(app.View())
 	ip, ie := strings.Index(v, "路径:"), strings.Index(v, "导出失败")
 	if ip < 0 || ie < 0 || ip > ie {
 		t.Fatalf("导出失败提示应在路径行之后:\n%s", v)
 	}
-	// 宽终端:整条失败原因可见(Go 错误串的原因在末尾)
-	if !strings.Contains(v, "导出失败: permission denied") {
+	// 宽终端:整条失败原因可见(Go 错误串的原因在末尾,盒宽由失败行撑开)
+	if !strings.Contains(v, "导出失败: "+longErr.Error()) {
 		t.Fatalf("宽终端应显示完整失败原因:\n%s", v)
 	}
 	// 窄终端:失败行被截断但不超宽
