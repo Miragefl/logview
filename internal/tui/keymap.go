@@ -286,6 +286,7 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"tab", "shift+tab"}, Show: "Tab", Desc: "切换类别", Tier: TierCore},
 		{Keys: []string{"esc"}, Desc: "清词/关闭", Tier: TierCore},
 		{Keys: []string{"q"}, Desc: "关闭", Tier: TierAdv},
+		{Keys: []string{"ctrl+c"}, Show: "C-c", Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
 		// Backspace 已由核心"删词/上级"占用,编辑条目不再重复登记
 		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
@@ -298,6 +299,7 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"tab", "shift+tab"}, Show: "Tab", Desc: "切换类别", Tier: TierCore},
 		{Keys: []string{"esc"}, Desc: "清词/关闭", Tier: TierCore},
 		{Keys: []string{"q"}, Desc: "关闭", Tier: TierAdv},
+		{Keys: []string{"ctrl+c"}, Show: "C-c", Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
 		// C-a 已由核心"新增主机"占用,编辑条目不再重复登记
 		{Keys: []string{"left", "right", "ctrl+e", "ctrl+u", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
@@ -306,6 +308,7 @@ var keymap = map[Ctx][]Binding{
 		// SSH 新增主机表单:q 是正常输入不关选择器,过滤词/打字全进主机输入框
 		{Keys: []string{"enter"}, Desc: "保存", Tier: TierCore},
 		{Keys: []string{"esc"}, Desc: "取消", Tier: TierCore},
+		{Keys: []string{"ctrl+c"}, Show: "C-c", Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{"tab", "shift+tab"}, Show: "Tab", Desc: "切换类别", Tier: TierCore},
 		// 表单态下方仍渲染主机候选列表,移动键生效(附录出入:设计稿 A.6 未列,登记为隐藏)
 		{Keys: []string{"ctrl+j", "ctrl+k", "down", "up"}, Show: "C-j/C-k", Desc: "移动主机候选", Tier: TierHidden},
@@ -321,6 +324,7 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"tab", "shift+tab"}, Show: "Tab", Desc: "切换类别", Tier: TierCore},
 		{Keys: []string{"esc"}, Desc: "返回主机列表", Tier: TierCore},
 		{Keys: []string{"q"}, Desc: "关闭", Tier: TierAdv},
+		{Keys: []string{"ctrl+c"}, Show: "C-c", Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
 		// Backspace 已由核心"删词/上级"占用,编辑条目不再重复登记
 		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
@@ -367,6 +371,7 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"tab", "shift+tab"}, Show: "Tab", Desc: "切换类别", Tier: TierCore},
 		{Keys: []string{"esc"}, Desc: "关闭", Tier: TierCore},
 		{Keys: []string{"q"}, Desc: "关闭", Tier: TierAdv},
+		{Keys: []string{"ctrl+c"}, Show: "C-c", Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
 		// C-a/C-e/C-d 已由核心占用,编辑条目不再重复登记
 		{Keys: []string{"left", "right", "ctrl+u", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
@@ -376,6 +381,7 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"up", "down", "ctrl+j", "ctrl+k"}, Show: "↑/↓", Desc: "选类型", Tier: TierCore},
 		{Keys: []string{"enter"}, Desc: "下一步", Tier: TierCore},
 		{Keys: []string{"esc"}, Desc: "回退一步", Tier: TierCore},
+		{Keys: []string{"ctrl+c"}, Show: "C-c", Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{"tab", "shift+tab"}, Show: "Tab", Desc: "切换类别", Tier: TierCore},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
 		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
@@ -385,6 +391,7 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"enter"}, Desc: "下一步/提交", Tier: TierCore},
 		{Keys: []string{"ctrl+u"}, Desc: "清空", Tier: TierCore},
 		{Keys: []string{"esc"}, Desc: "回退一步", Tier: TierCore},
+		{Keys: []string{"ctrl+c"}, Show: "C-c", Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{"tab", "shift+tab"}, Show: "Tab", Desc: "切换类别", Tier: TierCore},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
 		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
@@ -398,6 +405,7 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"tab", "shift+tab"}, Show: "Tab", Desc: "切换类别", Tier: TierCore},
 		{Keys: []string{"esc"}, Desc: "返回连接列表", Tier: TierCore},
 		{Keys: []string{"q"}, Desc: "关闭", Tier: TierAdv},
+		{Keys: []string{"ctrl+c"}, Show: "C-c", Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
 		// Backspace 已由核心"删词/上级"占用,编辑条目不再重复登记
 		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},

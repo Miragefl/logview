@@ -126,3 +126,35 @@ func TestVisualFastYank(t *testing.T) {
 		t.Fatal("快按 yy 后应退出可视选择")
 	}
 }
+
+// ===== F7 选择器内非 K8s 页按 C-c 关闭选择器 =====
+
+// C-c 的三种去向:主界面退出程序、选择器非 K8s 页关闭选择器、K8s 页跳 ctx 层。
+// 修复前非 K8s 页 C-c 被吞(markUnhandled),用户只能逐层 Esc 或按 q。
+func TestCtrlCThreeDestinations(t *testing.T) {
+	app := newTestApp()
+	_, cmd := app.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if cmd == nil {
+		t.Fatal("主界面 C-c 应返回退出命令")
+	}
+	if m := cmd(); m == nil {
+		t.Fatal("主界面 C-c 的命令应产出消息")
+	} else if _, ok := m.(tea.QuitMsg); !ok {
+		t.Fatalf("主界面 C-c 应退出程序,实际消息 %T", m)
+	}
+
+	app2 := newTestApp()
+	app2.openSourcePicker(1)
+	app2.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if app2.sourcePickerMode {
+		t.Fatal("本地页 C-c 应关闭选择器")
+	}
+
+	app3 := newTestApp()
+	app3.openSourcePicker(0)
+	app3.pickerK8sLevel = 2
+	app3.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if !app3.sourcePickerMode || app3.pickerK8sLevel != 0 {
+		t.Fatalf("K8s 页 C-c 应跳到 ctx 层: mode=%v level=%d", app3.sourcePickerMode, app3.pickerK8sLevel)
+	}
+}

@@ -317,14 +317,17 @@ func (a *App) handleSourcePickerKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			input.handleEditKeys(msg)
 		}
 		return a, nil
-	case tea.KeyCtrlC: // tui-picker-unify:K8s C-c 直达 ctx 层(C-cC-n=fview 切 context/ns 的层级直达形态)
+	case tea.KeyCtrlC:
+		// K8s 三层 C-c 直达 ctx 层(C-cC-n=fview 切 context/ns 的层级直达形态)
 		if a.sourceTab == 0 {
 			a.pickerK8sLevel = 0
 			a.pickerDirFilter = ""
 			a.pickerCursor = 0
 			return a, nil
 		}
-		a.markUnhandled() // 非 K8s tab 的 C-c 无动作(选择器外已被 Update 顶层拦截;F7 关闭行为待行为修复任务)
+		// keymap-registry F7:非 K8s 页 C-c 关闭选择器(只关弹窗不退出程序;
+		// 退出程序仅选择器外的主界面 C-c)
+		a.closeSourcePicker()
 		return a, nil
 	case tea.KeyCtrlN:
 		if a.sourceTab == 0 && a.pickerKubeCtx != "" {
