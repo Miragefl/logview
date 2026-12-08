@@ -56,7 +56,8 @@ func (a *App) statusItems() []helpItem {
 		items = append(items, helpItem{"", NewLogStyle.Render(a.yankMsg)})
 	}
 	if a.ctxN > 0 {
-		items = append(items, helpItem{"", NewLogStyle.Render(fmt.Sprintf("混入 ×%d(Esc/-- 关闭)", a.ctxN))})
+		// Esc 键帽取自键位表(keymap-registry);-- 是连按序列不是键帽,不进表,保留字面量
+		items = append(items, helpItem{"", NewLogStyle.Render(fmt.Sprintf("混入 ×%d(%s/-- 关闭)", a.ctxN, keycapOf(CtxMain, "esc")))})
 	}
 	if a.memBytes > 0 {
 		items = append(items, helpItem{"", HelpStyle.Render("[内存: " + humanBytes(a.memBytes) + "]")})

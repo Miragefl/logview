@@ -1745,11 +1745,12 @@ func (a *App) handleCtxInputKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				a.ctxInput += string(r)
 			}
 		}
-		a.yankMsg = "上下文 " + a.ctxInput + " (Enter 确认/Esc 取消)"
+		// 提示里的键帽取自键位表(keymap-registry),与帮助同源;三处装配同款
+		a.yankMsg = "上下文 " + a.ctxInput + " (" + keycapOf(CtxCtxInput, "enter") + " 确认/" + keycapOf(CtxCtxInput, "esc") + " 取消)"
 	case tea.KeyBackspace:
 		if len(a.ctxInput) > 1 {
 			a.ctxInput = a.ctxInput[:len(a.ctxInput)-1]
-			a.yankMsg = "上下文 " + a.ctxInput + " (Enter 确认/Esc 取消)"
+			a.yankMsg = "上下文 " + a.ctxInput + " (" + keycapOf(CtxCtxInput, "enter") + " 确认/" + keycapOf(CtxCtxInput, "esc") + " 取消)"
 		}
 	}
 	return a, nil
@@ -1968,7 +1969,7 @@ func (a *App) handleNormalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "+", "-":
 		if a.hasActiveFilter() && len(a.filteredView) > 0 {
 			a.ctxInput = msg.String()
-			a.yankMsg = "上下文 " + a.ctxInput + " (Enter 确认/Esc 取消)"
+			a.yankMsg = "上下文 " + a.ctxInput + " (" + keycapOf(CtxCtxInput, "enter") + " 确认/" + keycapOf(CtxCtxInput, "esc") + " 取消)"
 		}
 	}
 	return a, nil

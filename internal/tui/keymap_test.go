@@ -191,3 +191,23 @@ func TestKeyContext(t *testing.T) {
 		})
 	}
 }
+
+// TestInlineKeycapTextUnchanged 四段界面文字钉住现状:键帽改走表之后不许变样。
+func TestInlineKeycapTextUnchanged(t *testing.T) {
+	app := newTestApp()
+	app.markListOpen = true
+	if v := stripANSI(app.View()); !strings.Contains(v, "标记(Esc 关闭，m 添加 · C-j/C-k 选中，Enter 跳转)") {
+		t.Errorf("标记列表标题变了:\n%s", v)
+	}
+	app2 := newTestApp()
+	applySearch(app2) // 没有生效的搜索词时 + 不会进入混入输入态
+	pressKey(app2, '+')
+	if app2.yankMsg != "上下文 + (Enter 确认/Esc 取消)" {
+		t.Errorf("混入输入提示变了: %q", app2.yankMsg)
+	}
+	app3 := newTestApp()
+	app3.ctxN = 2
+	if f := stripANSI(app3.renderFooter()); !strings.Contains(f, "混入 ×2(Esc/-- 关闭)") {
+		t.Errorf("混入徽章变了:\n%s", f)
+	}
+}

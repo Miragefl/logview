@@ -92,9 +92,10 @@ func (a *App) buildLogLines(vl int) []string {
 	addLine := func(idx int) {
 		if g := a.foldedGroup(idx); g != nil && !rendered[g.Start] {
 			rendered[g.Start] = true
-			hint := "C-e展开"
+			// 行内键帽取自键位表(keymap-registry),与提示条/帮助同源
+			hint := keycapOf(CtxMain, "ctrl+e") + "展开"
 			if a.expanded[g.Start] {
-				hint = "C-e收起"
+				hint = keycapOf(CtxMain, "ctrl+e") + "收起"
 			}
 			lines = append(lines, FoldedStyle.Render(fmt.Sprintf("  (折叠 %d 行) [%s]", g.End-g.Start, hint)))
 		} else if g == nil {
@@ -199,9 +200,10 @@ func (a *App) buildWrapLines(vl int) []string {
 				continue
 			}
 			rendered[g.Start] = true
-			hint := "C-e展开"
+			// 行内键帽取自键位表(keymap-registry),与提示条/帮助同源
+			hint := keycapOf(CtxMain, "ctrl+e") + "展开"
 			if a.expanded[g.Start] {
-				hint = "C-e收起"
+				hint = keycapOf(CtxMain, "ctrl+e") + "收起"
 			}
 			lines = append(lines, FoldedStyle.Render(fmt.Sprintf("  (折叠 %d 行) [%s]", g.End-g.Start, hint)))
 			if len(lines) >= vl {
@@ -873,7 +875,9 @@ func (a *App) markListOverlay(cw int) string {
 	if len(rows) == 0 {
 		body = []string{"  （无标记，m 添加）"}
 	}
-	title := " 标记(Esc 关闭，m 添加 · C-j/C-k 选中，Enter 跳转) "
+	// 标题键帽取自键位表(keymap-registry),与帮助同源
+	title := " 标记(" + keycapOf(CtxMarkList, "esc") + " 关闭，" + keycapOf(CtxMarkList, "m") +
+		" 添加 · " + keycapOf(CtxMarkList, "ctrl+j") + " 选中，" + keycapOf(CtxMarkList, "enter") + " 跳转) "
 	innerW := displayWidth(title)
 	for _, b := range body {
 		if w := displayWidth(b); w > innerW { // displayWidth 自带 ANSI 剥离
