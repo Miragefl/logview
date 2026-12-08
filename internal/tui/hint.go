@@ -35,3 +35,38 @@ func popupTabSep(boxW int) string {
 	}
 	return DetailDimStyle.Render(strings.Repeat("─", n))
 }
+
+// popupChrome 弹窗标题栏：标题行 + 通栏分隔线 + 空行（各以 \n 结尾），
+// 与正文拼接后经 renderPopupBox 装配。标题用 active tab 样式（与 tab 型弹窗同语言）。
+func popupChrome(title string, boxW int) string {
+	return PopupActiveTabStyle.Render(" "+title+" ") + "\n" + popupTabSep(boxW) + "\n\n"
+}
+
+// popupChromeCompact popupChrome 的紧凑版：标题行 + 通栏分隔线，无空行（帮助弹窗用）。
+func popupChromeCompact(title string, boxW int) string {
+	return PopupActiveTabStyle.Render(" "+title+" ") + "\n" + popupTabSep(boxW) + "\n"
+}
+
+// popupWidth 弹窗内容宽（lipgloss Width 口径，含左右 padding 各 1）：内容驱动
+// contentMax+2，下限 floor，封顶 max(16, a.width-6)——弹窗总宽 boxW+2（边框）不超
+// 主框内容区 a.width-4；极窄终端下限保护 16。
+func (a *App) popupWidth(contentMax, floor int) int {
+	w := max(floor, contentMax+2)
+	return min(w, max(16, a.width-6))
+}
+
+// renderPopupBox 弹窗盒统一装配：去掉尾部空行后按 boxW 套 PopupBoxStyle。
+func renderPopupBox(content string, boxW int) string {
+	return PopupBoxStyle.Width(boxW).Render(strings.TrimRight(content, "\n"))
+}
+
+// popupContentMax 内容各行显示宽最大值（ANSI 安全：displayWidth 内部先去 ANSI）。
+func popupContentMax(content string) int {
+	m := 0
+	for _, l := range strings.Split(content, "\n") {
+		if w := displayWidth(l); w > m {
+			m = w
+		}
+	}
+	return m
+}

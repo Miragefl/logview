@@ -7,9 +7,10 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-// buildSearchPopup returns the popup box lines (only the box itself, no full-area fill).
+// buildSearchPopup 渲染搜索/高亮/隐藏弹窗盒：tab 行替代标题行（统一 chrome），
+// 分区正文先拼好，boxW 由正文与 tab 行共同驱动（下限 60），tab 分隔线用同一个 boxW。
 func (a *App) buildSearchPopup() []string {
-	var content strings.Builder
+	var body strings.Builder
 
 	// tab bar: 搜索 | 高亮 | 隐藏
 	tabs := []string{"搜索", "高亮", "隐藏"}
@@ -21,18 +22,21 @@ func (a *App) buildSearchPopup() []string {
 			tabParts = append(tabParts, PopupTabStyle.Render(" "+t+" "))
 		}
 	}
-	content.WriteString(strings.Join(tabParts, "  ") + "\n" + popupTabSep(min(60, a.width-4)) + "\n\n")
 
 	switch a.searchTab {
 	case 1:
-		a.renderHighlightSection(&content)
+		a.renderHighlightSection(&body)
 	case 2:
-		a.renderHideSection(&content)
+		a.renderHideSection(&body)
 	default:
-		a.renderSearchSection(&content)
+		a.renderSearchSection(&body)
 	}
 
-	return a.popupBox(content.String())
+	tabLine := strings.Join(tabParts, "  ")
+	boxW := a.popupWidth(max(popupContentMax(body.String()), displayWidth(tabLine)), 60)
+	full := tabLine + "\n" + popupTabSep(boxW) + "\n\n" + body.String()
+	box := renderPopupBox(full, boxW)
+	return strings.Split(box, "\n")
 }
 
 // searchInputLines 搜索分区的输入行 + 可选的时间反馈行(时间条件随输入留在弹窗内,
@@ -149,11 +153,4 @@ func (a *App) inputLine(input string, cursor int, placeholder string) string {
 	}
 	return fmt.Sprintf(" %s", lipgloss.NewStyle().Underline(true).Render(
 		fmt.Sprintf("%s█%s", string(runes[:pos]), string(runes[pos:]))))
-}
-
-// popupBox wraps content in a centered popup box and splits into lines.
-func (a *App) popupBox(content string) []string {
-	boxW := min(60, a.width-4)
-	box := PopupBoxStyle.Width(boxW).Render(content)
-	return strings.Split(box, "\n")
 }

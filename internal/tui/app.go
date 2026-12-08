@@ -926,9 +926,10 @@ func (a *App) openEncPopup() {
 	a.encIdx = encIdxFor(a.effEnc)
 }
 
-// buildEncPopup 编码选择弹窗内容(全屏模态,布局仿 helpMode)。
+// buildEncPopup 编码选择弹窗（P 呼出，真模态）：统一 chrome（标题"选择字符集" +
+// 通栏分隔线）+ 候选行（沿用 ▸ 光标与 ← 当前 标记）；键位提示沉底部栏，盒内不印。
 func (a *App) buildEncPopup(vl int) []string {
-	lines := []string{"", "  选择字符集:", ""}
+	var body []string
 	for i, it := range encPopupItems {
 		marker := "   "
 		if i == a.encIdx {
@@ -938,29 +939,27 @@ func (a *App) buildEncPopup(vl int) []string {
 		if it.enc == a.effEnc {
 			cur = "   ← 当前"
 		}
-		lines = append(lines, marker+it.label+cur)
+		body = append(body, " "+marker+it.label+cur) // 行首 1 空格与各弹窗正文同缩进
 	}
-	lines = append(lines, "", "  C-j/C-k 移动 · Enter 应用 · Esc 关闭")
-	for len(lines) < vl {
-		lines = append(lines, "")
-	}
-	if len(lines) > vl {
-		lines = lines[:vl]
-	}
-	return lines
+	b := strings.Join(body, "\n")
+	boxW := a.popupWidth(max(popupContentMax(b), displayWidth(" 选择字符集 ")), 44)
+	box := renderPopupBox(popupChrome("选择字符集", boxW)+b, boxW)
+	return a.overlayToVL(box, vl, true)
 }
 
-// buildEncConfirm 大存量切换确认层。
+// buildEncConfirm 大存量切换确认层：统一 chrome（标题"确认切换"）+ 一段说明文案
+// （超盒内宽时 wrap）；y/n 键位提示沉底部栏，盒内不印。
 func (a *App) buildEncConfirm(vl int) []string {
-	lines := []string{"",
-		"  切换到 " + strings.ToUpper(a.encPending.String()) +
-			" 将重转全部已载入日志(约 " + humanBytes(uint64(a.encPendingBytes)) +
-			",大文件短暂卡顿),继续?",
-		"", "  y 继续 · n 取消"}
-	for len(lines) < vl {
-		lines = append(lines, "")
+	text := " 切换到 " + strings.ToUpper(a.encPending.String()) +
+		" 将重转全部已载入日志(约 " + humanBytes(uint64(a.encPendingBytes)) +
+		",大文件短暂卡顿),继续?"
+	boxW := a.popupWidth(max(displayWidth(text), displayWidth(" 确认切换 ")), 56)
+	var body []string
+	for _, wl := range wrapAnsiText(text, boxW-4) { // 盒内正文可用宽（boxW-2）再留余量
+		body = append(body, wl)
 	}
-	return lines[:vl]
+	box := renderPopupBox(popupChrome("确认切换", boxW)+strings.Join(body, "\n"), boxW)
+	return a.overlayToVL(box, vl, true)
 }
 
 func (a *App) processLine(raw model.RawLine) {
@@ -2738,30 +2737,11 @@ func (a *App) View() string {
 }
 
 // buildSearchModeLines 渲染搜索模式下的日志区：搜索/高亮/隐藏弹窗居中显示（带遮罩），
-// 与其它弹窗统一。（starFields 字段建议已随第九轮验收退役,弹窗高度不再预扣其预算。）
+// 与其它弹窗统一（实时视图：盒外日志行保留原色，只遮被盒盖住的行）。
+// （starFields 字段建议已随第九轮验收退役,弹窗高度不再预扣其预算。）
 func (a *App) buildSearchModeLines(vl int) []string {
 	box := strings.Join(a.buildSearchPopup(), "\n")
-	return a.overlayToVL(box, vl)
-}
-
-// inlinePopupLines 把 popup 行列表渲染进日志区（上方 popup + 下方保留日志）。
-func (a *App) inlinePopupLines(popupContent string, vl int) []string {
-	popupLines := strings.Split(popupContent, "\n")
-	cw := a.contentWidth()
-	popStyle := lipgloss.NewStyle().Width(cw).MaxWidth(cw)
-
-	var lines []string
-	for _, p := range popupLines {
-		lines = append(lines, popStyle.Render(p))
-	}
-	ph := len(popupLines)
-	if ph > vl {
-		ph = vl
-	}
-	if remain := vl - ph; remain > 0 {
-		lines = append(lines, a.buildLogLines(remain)...)
-	}
-	return lines
+	return a.overlayToVL(box, vl, false)
 }
 
 // yankFieldAt 字段域 yy:复制光标行指定栏原始值(未 pad/未样式,对齐 fview)。

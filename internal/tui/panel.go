@@ -63,12 +63,13 @@ func (a *App) buildStatsPanel(vl int) []string {
 		pct := float64(counts["OTHER"]) / float64(total) * 100
 		rows = append(rows, fmt.Sprintf("  %-8s %6d (%5.1f%%)", "OTHER", counts["OTHER"], pct))
 	}
+	tail := fmt.Sprintf("  显示: %d  总计: %d  隐藏: %d", total, bufTotal, bufTotal-total)
 
-	rows = append(rows, strings.Repeat("─", 30))
-	rows = append(rows, fmt.Sprintf("  显示: %d  总计: %d  隐藏: %d", total, bufTotal, bufTotal-total))
+	// 定宽：先按正文（不含通栏分隔线）算，分隔线随 boxW 通栏（popupTabSep），不再写死 30
+	base := append(append([]string{}, rows...), tail)
+	boxW := a.popupWidth(max(popupContentMax(strings.Join(base, "\n")), displayWidth(" 统计 ")), 44)
+	rows = append(rows, popupTabSep(boxW), tail)
 
-	content := PopupActiveTabStyle.Render(" 统计 ") + "\n" + popupTabSep(min(40, a.width-6)) + "\n\n" + strings.Join(rows, "\n")
-	boxW := min(40, a.width-6)
-	box := PopupBoxStyle.Width(boxW).Render(content)
-	return a.overlayToVL(box, vl)
+	box := renderPopupBox(popupChrome("统计", boxW)+strings.Join(rows, "\n"), boxW)
+	return a.overlayToVL(box, vl, false)
 }

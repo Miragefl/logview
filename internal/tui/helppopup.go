@@ -170,5 +170,5 @@ func (a *App) buildHelpPopup(vl int) []string {
 		boxW = min(104, a.width-4)
 	}
 	box := PopupBoxStyle.Width(boxW).Render(content)
-	return a.overlayToVL(box, vl)
+	return a.overlayToVL(box, vl, true)
 }

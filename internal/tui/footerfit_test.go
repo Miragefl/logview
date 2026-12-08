@@ -89,3 +89,28 @@ func TestSearchTimeFeedbackInPopup(t *testing.T) {
 		t.Fatalf("时间条件解析错误应在弹窗内反馈:\n%s", v)
 	}
 }
+
+// searchInputLines:有时间条件反馈时多一行(与输入行同缩进),没有时只有输入行。
+func TestSearchInputLines(t *testing.T) {
+	app := newTestApp()
+	app.searchInput = "timeout"
+	if got := stripANSI(app.searchInputLines()); strings.Count(got, "\n") != 1 || strings.Contains(got, "✗") {
+		t.Fatalf("无时间条件时只应有输入行,got %q", got)
+	}
+	app.searchInput = "time:>xx"
+	if got := stripANSI(app.searchInputLines()); !strings.Contains(got, "\n [✗ time:") {
+		t.Fatalf("时间条件错误应在输入行下一行(带 1 空格缩进),got %q", got)
+	}
+}
+
+// View 整帧不超终端宽:页脚状态行很长时被截断,而不是留给终端折行。
+func TestViewNeverWiderThanTerminal(t *testing.T) {
+	app := newTestApp()
+	app.width = 80
+	app.yankMsg = strings.Repeat("已复制", 60)
+	for i, l := range strings.Split(app.View(), "\n") {
+		if displayWidth(l) > 80 {
+			t.Fatalf("View 第 %d 行超宽 %d(终端宽 80)", i, displayWidth(l))
+		}
+	}
+}

@@ -519,8 +519,9 @@ func TestCtxViewDetailOnCtxLine(t *testing.T) {
 	}
 	view := stripANSI(app.View())
 	// 详情面板 row 独有特征:L06 是 INFO,面板含 level INFO 行且不含 level ERROR 行
-	// (触发行 L05 是 ERROR;背景层只有日志行,无 "level" 标签的面板行)
-	if !strings.Contains(view, "level   INFO") || strings.Contains(view, "level   ERROR") {
+	// (触发行 L05 是 ERROR;背景层只有日志行,无 "level" 标签的面板行)。
+	// 标签列 padDisplayWidth(label, 8) 后 label 与值间隔 4 空格(tui-tidy Task 4)。
+	if !strings.Contains(view, "level    INFO") || strings.Contains(view, "level    ERROR") {
 		t.Fatalf("详情面板应显示插入行 L06 本体(INFO), view=%q", view)
 	}
 	if len(app.ctxLines) == 0 {

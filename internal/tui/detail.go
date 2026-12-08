@@ -3,7 +3,6 @@ package tui
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -45,7 +44,8 @@ func (a *App) detailClampOffset() {
 	}
 }
 
-// buildDetailPanel d 键详情面板：完整字段 + 消息全文（wrap，JSON 自动美化）+ 原始行。
+// buildDetailPanel d 键详情面板：完整字段 + 消息全文（wrap，JSON 自动美化）+ 原始行，
+// 统一 chrome（标题 + 通栏分隔线）。
 // 行源取 viewLines:混入态光标可落插入行,详情须显示该行本体(filteredView 坐标会取错行)。
 func (a *App) buildDetailPanel(vl int) []string {
 	lines := a.viewLines()
@@ -54,7 +54,8 @@ func (a *App) buildDetailPanel(vl int) []string {
 	}
 	line := lines[a.cursor]
 
-	boxW := min(60, a.width-4)
+	// message/raw 的 wrap 依赖盒宽：先按下限/封顶定宽拼正文，再按实际内容宽校一次
+	boxW := a.popupWidth(0, 60)
 	inner := boxW - 8 // padding/边框/缩进预留
 	if inner < 20 {
 		inner = 20
@@ -62,9 +63,7 @@ func (a *App) buildDetailPanel(vl int) []string {
 
 	var content strings.Builder
 	row := func(label, val string) {
-		content.WriteString(fmt.Sprintf("%s %s\n",
-			DetailLabelStyle.Render(fmt.Sprintf("%-7s", label)),
-			DetailValueStyle.Render(val)))
+		content.WriteString(DetailLabelStyle.Render(padDisplayWidth(label, 8)) + " " + DetailValueStyle.Render(val) + "\n")
 	}
 	if !line.Time().IsZero() {
 		row("time", line.Time().Format("2006-01-02 15:04:05.000"))
@@ -98,8 +97,11 @@ func (a *App) buildDetailPanel(vl int) []string {
 		content.WriteString("  " + DetailDimStyle.Render(wl) + "\n")
 	}
 
-	box := PopupBoxStyle.Width(boxW).Render(strings.TrimRight(content.String(), "\n"))
-	return a.overlayToVL(box, vl)
+	// 字段值可能超出预估宽（字段行不 wrap）：按实际内容再定一次宽（封顶内生效）
+	body := content.String()
+	boxW = a.popupWidth(max(popupContentMax(body), displayWidth(" 行详情 ")), 60)
+	box := renderPopupBox(popupChrome("行详情", boxW)+body, boxW)
+	return a.overlayToVL(box, vl, true)
 }
 
 // lineMsg 行正文：解析出的 message，无则回退原始行。

@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -182,14 +181,13 @@ func (a *App) promptFRPPw() {
 	a.sshPwCursor = 0
 }
 
-// buildSSHPwLines 渲染密码输入弹窗（居中，日志透出）。
+// buildSSHPwLines 渲染密码输入弹窗（居中，遮罩调暗日志区）：统一 chrome（标题 +
+// 通栏分隔线），标题只写"SSH 密码认证"，主机名单独一行。
 func (a *App) buildSSHPwLines(vl int) []string {
-	var content strings.Builder
-	content.WriteString(DetailLabelStyle.Render(fmt.Sprintf(" SSH 密码认证: %s", a.sshPwHost)) + "\n\n")
 	// 密码不回显，仅显示掩码长度
 	mask := strings.Repeat("*", len([]rune(a.sshPwInput)))
-	content.WriteString(" 密码: " + mask + "█\n")
-	boxW := min(48, a.width-6)
-	box := PopupBoxStyle.Width(boxW).Render(content.String())
-	return a.overlayToVL(box, vl)
+	body := DetailValueStyle.Render(" 主机: "+a.sshPwHost) + "\n\n 密码: " + mask + "█\n"
+	boxW := a.popupWidth(max(popupContentMax(body), displayWidth(" SSH 密码认证 ")), 44)
+	box := renderPopupBox(popupChrome("SSH 密码认证", boxW)+body, boxW)
+	return a.overlayToVL(box, vl, true)
 }

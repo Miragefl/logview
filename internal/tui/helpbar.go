@@ -69,6 +69,17 @@ func (a *App) shortcutItems() []helpItem {
 			{"Enter", "导出"},
 			{"Esc/q", "关闭"},
 		}
+	case a.encPopup: // 编码选择弹窗（键位提示沉底部栏，盒内不印）
+		return []helpItem{
+			{"C-j/C-k", "移动"},
+			{"Enter", "应用"},
+			{"Esc", "关闭"},
+		}
+	case a.encConfirming: // 编码切换确认层（键位提示沉底部栏，盒内不印）
+		return []helpItem{
+			{"y", "继续"},
+			{"n", "取消"},
+		}
 	default:
 		return []helpItem{
 			{"/", "搜索"},

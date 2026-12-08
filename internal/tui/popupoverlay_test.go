@@ -6,6 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/Miragefl/logview/internal/encoding"
 	"github.com/Miragefl/logview/internal/model"
 	"github.com/muesli/termenv"
 )
@@ -35,9 +36,18 @@ func TestPopupBackdropDim(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.ANSI256)
 	defer lipgloss.SetColorProfile(old)
 	app := newTestApp()
+	app.resetViewState()
 	app.width = 160
+	// 选中长行须落在弹窗覆盖区(盒固定在日志区第 2 行起):先垫短行再灌长行,
+	// 使其两个折行段都处于盒身范围内(统一去尾部空行后盒身变矮,靠底对齐不再成立)
+	for i := 0; i < 10; i++ {
+		app.processLine(model.RawLine{Text: "2026-05-15 09:27:01.130 INFO short line", Source: "app"})
+	}
 	app.processLine(model.RawLine{Text: "2026-05-15 09:27:01.130 INFO " + strings.Repeat("x", 200), Source: "app"})
-	app.cursor = len(app.viewLines()) - 1 // 选中行:长消息,会从弹窗两侧透出
+	for i := 0; i < 30; i++ {
+		app.processLine(model.RawLine{Text: "2026-05-15 09:27:01.130 INFO short line", Source: "app"})
+	}
+	app.cursor = 10 // 选中行:长消息,会从弹窗两侧透出
 	app.openSourcePicker(1)
 	raw := strings.Split(app.View(), "\n")
 	clean := strings.Split(stripANSI(app.View()), "\n")
@@ -182,5 +192,144 @@ func TestPopupFitsNarrow(t *testing.T) {
 		if strings.Contains(l, strings.Repeat("h", 40)) && strings.Count(l, "┃") != 2 {
 			t.Fatalf("第 %d 行弹窗右框被裁: %q", i, l)
 		}
+	}
+}
+
+// 弹窗解剖统一:标题行 + 通栏分隔线开头;底部没有多余空行;统计面板不再有写死的 30 宽内横线。
+// exact=false 的 tab 型弹窗(选择器)首行是多 tab 平铺,active tab 未必在首位,断言退化为 Contains。
+func TestPopupAnatomyUniform(t *testing.T) {
+	cases := []struct {
+		name, title string
+		exact       bool
+		open        func(app *App)
+	}{
+		{"字段设置", "字段显示设置", true, func(a *App) { a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'F'}}) }},
+		{"统计", "统计", true, func(a *App) { a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'S'}}) }},
+		{"导出", "导出日志", true, func(a *App) { a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}}) }},
+		{"行详情", "行详情", true, func(a *App) { a.cursor = 3; a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}}) }},
+		{"SSH密码", "SSH 密码认证", true, func(a *App) { a.promptSSHPwForHost("root@10.0.1.7") }},
+		{"编码选择", "选择字符集", true, func(a *App) { a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'P'}}) }},
+		{"选择器", "本地", false, func(a *App) { a.openSourcePicker(1) }},
+		{"搜索", "搜索", true, func(a *App) { a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}}) }},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			app := newTestApp()
+			app.width = 160
+			c.open(app)
+			lines := strings.Split(stripANSI(app.View()), "\n")
+			top, bottom := popupLinesIdx(lines)
+			if top < 0 {
+				t.Fatal("未找到弹窗盒")
+			}
+			got := strings.TrimSpace(boxInterior(lines[top+1]))
+			ok := strings.HasPrefix(got, c.title)
+			if !c.exact {
+				ok = strings.Contains(got, c.title)
+			}
+			if !ok {
+				t.Fatalf("弹窗首行应为标题 %q,实际 %q", c.title, got)
+			}
+			sep := strings.TrimSpace(boxInterior(lines[top+2]))
+			if strings.Trim(sep, "─") != "" || len([]rune(sep)) < 16 {
+				t.Fatalf("标题下应为通栏分隔线,实际 %q", sep)
+			}
+			if strings.TrimSpace(boxInterior(lines[bottom-1])) == "" {
+				t.Fatalf("弹窗底部不应有多余空行: %q", boxInterior(lines[bottom-1]))
+			}
+		})
+	}
+}
+
+// 统计面板:正文里的分隔线是通栏,不再是写死的 30 个 ─。
+func TestStatsPanelFullWidthSep(t *testing.T) {
+	app := newTestApp()
+	app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'S'}})
+	for _, l := range strings.Split(stripANSI(app.View()), "\n") {
+		if strings.Contains(l, strings.Repeat("─", 30)) && !strings.Contains(l, strings.Repeat("─", 31)) {
+			t.Fatalf("统计面板不应再有 30 宽内横线: %q", l)
+		}
+	}
+}
+
+// 编码确认层是弹窗盒(标题 + 分隔线);两个编码弹窗的键位提示都在底部栏,盒内不印。
+func TestEncPopupsBoxed(t *testing.T) {
+	app := newTestApp()
+	app.width = 160
+	app.encConfirming = true
+	app.encPending = encoding.EncGBK
+	app.encPendingBytes = 1 << 20
+	lines := strings.Split(stripANSI(app.View()), "\n")
+	top, _ := popupLinesIdx(lines)
+	if top < 0 || !strings.HasPrefix(strings.TrimSpace(boxInterior(lines[top+1])), "确认切换") {
+		t.Fatalf("编码确认层应为带标题的弹窗盒:\n%s", stripANSI(app.View()))
+	}
+	if !strings.Contains(stripANSI(app.renderFooter()), "继续") {
+		t.Fatal("编码确认的键位提示应在底部栏")
+	}
+
+	app2 := newTestApp()
+	app2.width = 160
+	app2.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'P'}})
+	// 盒内不印快捷键提示(键位提示沉底部栏);footer 键位本身含 "Enter 应用",
+	// 断言须圈定弹窗盒身(实现期修正:简报原断言查全 View 与沉底键位物理互斥)
+	lines2 := strings.Split(stripANSI(app2.View()), "\n")
+	top2, bottom2 := popupLinesIdx(lines2)
+	if top2 < 0 {
+		t.Fatal("编码选择应为弹窗盒")
+	}
+	for i := top2; i <= bottom2; i++ {
+		if strings.Contains(strings.TrimSpace(boxInterior(stripANSI(lines2[i]))), "Enter 应用") {
+			t.Fatalf("编码选择弹窗盒内不应再印快捷键提示: %q", lines2[i])
+		}
+	}
+	if !strings.Contains(stripANSI(app2.renderFooter()), "应用") {
+		t.Fatal("编码选择的键位提示应在底部栏")
+	}
+}
+
+// 遮罩范围分两档:真模态弹窗(选择器)整个日志区调暗;搜索弹窗只调暗被盒盖住的行,盒外的行保留原色。
+func TestModalPopupDimsWholeArea(t *testing.T) {
+	old := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.ANSI256)
+	defer lipgloss.SetColorProfile(old)
+	infoFG := "\x1b[38;5;61m" // LevelInfo 前景(默认主题):日志行只要没被调暗就会带它
+	newApp := func() *App {
+		app := newParsedTestApp()
+		app.width = 160
+		for i := 0; i < 30; i++ {
+			app.processLine(model.RawLine{Text: "2026-05-15 09:27:01.130 [t] [abc] INFO  c.a.B - test message here", Source: "app"})
+		}
+		return app
+	}
+	app := newApp()
+	app.openSourcePicker(1) // 真模态:盒上方第 1 行日志也应被调暗
+	if r1 := strings.Split(app.View(), "\n")[1]; strings.Contains(r1, infoFG) {
+		t.Fatalf("模态弹窗应把盒外的日志行也调暗: %q", stripANSI(r1))
+	}
+	app2 := newApp()
+	app2.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}}) // 搜索:盒外的行保留原色
+	if r1 := strings.Split(app2.View(), "\n")[1]; !strings.Contains(r1, infoFG) {
+		t.Fatalf("搜索弹窗不应调暗盒外的日志行: %q", stripANSI(r1))
+	}
+}
+
+// 弹窗宽度:内容驱动 + 下限,封顶 a.width-6(主框内容区),极窄终端下限保护 16。
+func TestPopupWidth(t *testing.T) {
+	app := newTestApp()
+	app.width = 160
+	if got := app.popupWidth(20, 44); got != 44 {
+		t.Fatalf("下限:got %d, want 44", got)
+	}
+	if got := app.popupWidth(60, 44); got != 62 {
+		t.Fatalf("内容驱动:got %d, want 62", got)
+	}
+	app.width = 60
+	if got := app.popupWidth(60, 44); got != 54 {
+		t.Fatalf("封顶 width-6:got %d, want 54", got)
+	}
+	app.width = 18
+	if got := app.popupWidth(60, 44); got != 16 {
+		t.Fatalf("下限保护:got %d, want 16", got)
 	}
 }

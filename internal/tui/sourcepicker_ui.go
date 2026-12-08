@@ -1471,8 +1471,7 @@ func (a *App) buildSourcePickerLines(vl int) []string {
 	}
 	boxW := pickerBoxW(maxW, a.width)
 	full := tabLine + "\n" + popupTabSep(boxW) + "\n\n" + content.String()
-	box := PopupBoxStyle.Width(boxW).Render(full)
-	return a.overlayToVL(box, vl)
+	return a.overlayToVL(renderPopupBox(full, boxW), vl, true)
 }
 
 // pickerBoxW 计算选择器弹窗内容宽（lipgloss Width 口径，含左右 padding 各 1）：
