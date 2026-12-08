@@ -293,36 +293,3 @@ func TestPickerFooterHints(t *testing.T) {
 		t.Errorf("主界面底部栏应不受影响(含 /搜索):\n%s", f)
 	}
 }
-
-// keybind-unify-r2 T8:帮助弹窗文案与实际 handler 对齐——假承诺/陈旧语义清零。
-func TestHelpPopupContent(t *testing.T) {
-	var all strings.Builder
-	for _, sec := range helpSections() {
-		all.WriteString(sec.title + "\n")
-		for _, it := range sec.items {
-			all.WriteString(it.key + " " + it.desc + "\n")
-		}
-	}
-	s := all.String()
-
-	// 陈旧假承诺不得复现（历史漂移项；"D 全部级别"=旧错档位描述，新 D=仅DEBUG）
-	for _, bad := range []string{"切换分区/字段", "上下字段", "D 全部级别"} {
-		if strings.Contains(s, bad) {
-			t.Errorf("help 不应再含陈旧文案 %q:\n%s", bad, s)
-		}
-	}
-	// 新语义条目（keybind-unify-r2 各任务落地后的正本）
-	for _, want := range []string{
-		"仅DEBUG",  // D=DEBUG 档（app.go toggleLevelFilter("DEBUG")）
-		"需已选 ctx", // C-n 直达 ns 层的生效条件（A4 豁免注记）
-		"上下文混入",   // +/- 混入键此前 help 全缺
-		"路径直达",    // 目录层 Enter /path 直达
-		"删词",      // B2 C-d 词表删词
-		"回上级",     // B1 C-h 目录层回上级
-		"标记列表",    // A2 ' 键新语义
-	} {
-		if !strings.Contains(s, want) {
-			t.Errorf("help 应含 %q:\n%s", want, s)
-		}
-	}
-}

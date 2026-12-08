@@ -110,6 +110,9 @@ func TestEncodingConfirmLayerFlow(t *testing.T) {
 
 func TestHelpIncludesEncodingKey(t *testing.T) {
 	app := newTestApp()
+	// keymap-registry:P 位于"标记与工具"组(第 5 组),默认 120×40 下该组被高度
+	// 预算截掉;给足双栏全显的尺寸(160×52)钉"帮助里能找到 P 选择字符集"这一意图。
+	app.width, app.height = 160, 52
 	app.helpMode = true
 	v := app.View()
 	if !strings.Contains(v, "P") || !strings.Contains(v, "字符集") {

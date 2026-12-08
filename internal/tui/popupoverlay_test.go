@@ -468,23 +468,33 @@ func TestPopupWidth(t *testing.T) {
 
 // 帮助弹窗高度受控:各尺寸下盒都不溢出日志区(底边框完整);能放下的分组尽量都留下,
 // 放不下时给提示;首组恰好填满预算时省略提示行;内容放不进双栏的宽度退回单栏。
+// keymap-registry 重定基:分组变为 常用(12 行)/导航(17)/搜索与过滤(11)/选择与复制(4)/
+// 标记与工具(10)/源与面板(10)/弹窗内(18,含 4 条宽度驱动续行),总高 82(旧 7 组约 60)。
+// 原 9 尺寸全部保留;"全部分组全显"的最小高度由 42 上移到 52(双栏两栏全显需预算 ≥42,
+// 即 vl ≥ 46),追加 {160,52} 钉住新基线;原 {80,21} 的"首组恰好填满"场景因首组高度
+// 13→12 不再触发,追加 {80,20} 钉住该不变量(vl=16、预算=首组高 12)。
 func TestHelpPopupFitsHeight(t *testing.T) {
-	// wantAll: 7 个分组须完整可见;wantOthers: "其他"分组须可见;wantHint: 须有截断提示;
-	// wantNav: 盒身首个内容行为"导航"组(极矮连首组都放不下时为 false,此时应为提示行)。
-	// 裁定记录:100×42/160×14 的 wantHint 为 true——截断/只剩提示时提示行必然出现;
-	// 160×40 丢的组按序保留语义为"日志级别"(中间组"选择与复制"不可按序丢弃)。
+	// wantAll: 7 个分组须完整可见(以全表末行"路径直达"可见且无截断提示为准);
+	// wantTools: "C-c 退出"(源与面板组)须可见;wantHint: 须有截断提示;
+	// wantCommon: 盒身首个内容行以首组标题"常用"开头(极矮连首组都放不下时为 false,
+	// 此时该行是截断提示)。
+	// 切分记录(预算感知 helpSplitIndex,丢整组代价最小):160×52 → k=3 两栏全显;
+	// 160×42 / 160×40 → k=5(左 常用+导航,右 源与面板+弹窗内全显);
+	// 160×14 → k=2(左只剩提示,右保留最小的"选择与复制")。
 	cases := []struct {
-		w, h                          int
-		wantAll, wantOthers, wantHint bool
-		wantNav                       bool
+		w, h                         int
+		wantAll, wantTools, wantHint bool
+		wantCommon                   bool
 	}{
-		{160, 42, true, true, false, true},   // 双栏恰好全显(边界:盒高 == vl)
-		{160, 40, false, true, true, true},   // 双栏需截断:预算感知切分 k=4 丢"日志级别",基础键所在的"其他"必须留下
-		{80, 40, false, false, true, true},   // 单栏:装不下,有提示
-		{100, 24, false, false, true, true},  // 单栏重度截断(100 列放不下 106 列双栏内容),有提示
-		{80, 21, false, false, false, true},  // 单栏首组恰好填满预算:省略提示行,盒恰为日志区高
-		{100, 42, false, false, true, true},  // 100 列放不下完整双栏 → 退回单栏,不折行、不溢出
-		{160, 14, false, false, true, false}, // 极矮:连首组都放不下,左栏只剩提示,右栏保留首组("日志级别"),盒仍完整
+		{160, 52, true, true, false, true},   // 双栏 k=3 两栏全显(上移后的全显基线:盒高 46 ≤ vl 48)
+		{160, 42, false, true, true, true},   // 双栏 k=5:左 常用+导航+提示,右 源与面板+弹窗内全显(盒 34 ≤ vl 38)
+		{160, 40, false, true, true, true},   // 同 160×42(盒 34 ≤ vl 36)
+		{80, 40, false, false, true, true},   // 单栏:装不下(常用+导航后截断),有提示
+		{100, 24, false, false, true, true},  // 单栏重度截断:只留首组"常用",有提示
+		{80, 21, false, false, true, true},   // 单栏:首组 12 行放得下且剩 1 行放提示(盒 17 == vl)
+		{80, 20, false, false, false, true},  // 单栏首组恰好填满预算(12 == 12):省略提示行,盒恰为日志区高
+		{100, 42, false, false, true, true},  // 100 列放不下完整双栏内容 → 退回单栏,不折行、不溢出
+		{160, 14, false, false, true, false}, // 极矮:连首组都放不下,左栏只剩提示,右栏保留首组("选择与复制"),盒仍完整
 		{160, 9, false, false, true, false},  // vl=5、预算 1:两栏都只剩提示,盒高 5 == vl
 		{160, 8, false, false, false, false}, // vl=4、预算 0:只画标题与分隔线,盒高 4 == vl,无提示
 	}
@@ -506,10 +516,10 @@ func TestHelpPopupFitsHeight(t *testing.T) {
 			t.Fatalf("%dx%d: 标题下应为通栏分隔线,实际 %q", c.w, c.h, sep)
 		}
 		in3 := strings.TrimSpace(boxInterior(lines[top+3]))
-		if c.wantNav {
+		if c.wantCommon {
 			// 双栏时同行右半是右栏首组标题(JoinHorizontal 同行拼接),按前缀钉住左栏首组
-			if !strings.HasPrefix(in3, "导航") {
-				t.Fatalf("%dx%d: 分隔线下应直接是分组标题\"导航\",实际 %q", c.w, c.h, in3)
+			if !strings.HasPrefix(in3, "常用") {
+				t.Fatalf("%dx%d: 分隔线下应直接是分组标题\"常用\",实际 %q", c.w, c.h, in3)
 			}
 		} else if c.h == 8 {
 			// 预算 0:没有提示行,分隔线下即底边框(boxInterior 为空串)
@@ -520,14 +530,14 @@ func TestHelpPopupFitsHeight(t *testing.T) {
 			t.Fatalf("%dx%d: 首组放不下时分隔线下应直接是截断提示,实际 %q", c.w, c.h, in3)
 		}
 		inside := stripANSI(app.View())
-		if c.w == 160 && c.h == 42 && !strings.Contains(in3, "日志级别") {
-			t.Fatalf("160x42: 右栏首个分组应为\"日志级别\"(均衡切分点 k=3),实际 %q", in3)
+		if c.w == 160 && c.h == 42 && !strings.Contains(in3, "源与面板") {
+			t.Fatalf("160x42: 右栏首个分组应为\"源与面板\"(切分点 k=5),实际 %q", in3)
 		}
-		if c.wantAll && (!strings.Contains(inside, "其他") || strings.Contains(inside, "放大终端")) {
+		if c.wantAll && (!strings.Contains(inside, "路径直达") || strings.Contains(inside, "放大终端")) {
 			t.Fatalf("%dx%d: 应完整显示 7 个分组且无截断提示", c.w, c.h)
 		}
-		if c.wantOthers && !strings.Contains(inside, "C-c 退出") {
-			t.Fatalf("%dx%d: \"其他\"分组(含 C-c 退出)必须可见", c.w, c.h)
+		if c.wantTools && !strings.Contains(inside, "C-c 退出") {
+			t.Fatalf("%dx%d: \"源与面板\"分组(含 C-c 退出)必须可见", c.w, c.h)
 		}
 		if got := strings.Contains(inside, "放大终端查看更多"); got != c.wantHint {
 			t.Fatalf("%dx%d: 截断提示出现=%v,应为 %v", c.w, c.h, got, c.wantHint)
