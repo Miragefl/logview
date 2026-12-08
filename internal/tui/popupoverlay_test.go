@@ -20,7 +20,8 @@ func popupLinesIdx(lines []string) (top, bottom int) {
 		if top < 0 && strings.Contains(l, "┏") && strings.Contains(l, "┓") {
 			top = i
 		}
-		if top >= 0 && strings.Contains(l, "┗") && strings.Contains(l, "┛") {
+		// 弹窗底边只有粗线 ━;主框底边含细线 ─(统计分隔),借此区分
+		if top >= 0 && strings.Contains(l, "┗") && strings.Contains(l, "┛") && !strings.Contains(l, "─") {
 			bottom = i
 			break
 		}
@@ -45,21 +46,45 @@ func TestPopupBackdropDim(t *testing.T) {
 		t.Fatal("未找到弹窗盒")
 	}
 	dimFG := "\x1b[38;5;243m" // DetailDimStyle 前景(默认主题)
-	sawBoth := false
+	sawLeft, sawRight := false, false
 	for i := top; i <= bottom; i++ {
 		if strings.Contains(raw[i], "48;5;62") {
 			t.Fatalf("第 %d 行弹窗背景不应带选中底色: %q", i, clean[i])
 		}
-		if i > top && i < bottom {
-			if !strings.Contains(raw[i], dimFG) {
-				t.Fatalf("第 %d 行弹窗背景应带暗灰前景: %q", i, clean[i])
-			}
-			if strings.Count(raw[i], dimFG) >= 2 {
-				sawBoth = true
-			}
+		if i > top && i < bottom && !strings.Contains(raw[i], dimFG) {
+			t.Fatalf("第 %d 行弹窗背景应带暗灰前景: %q", i, clean[i])
 		}
+		if i <= top || i >= bottom {
+			continue
+		}
+		// 在 raw 行里按 ┃ 字节位置切两侧片段(clean 与 raw 可见字符同构,
+		// 但 raw 带 ANSI 序列,位置必须在 raw 行上找)
+		first := strings.Index(raw[i], "┃") // 盒左框
+		if first < 0 {
+			continue
+		}
+		rest := raw[i][first+len("┃"):]
+		second := strings.Index(rest, "┃") // 盒右框
+		if second < 0 {
+			continue
+		}
+		lSeg, rSeg := raw[i][:first], rest[second+len("┃"):]
+		// 判断盒右框之后是否真有背景内容:去掉尾部空格与主框右边框(│ 非 243 色)
+		rText := strings.TrimSuffix(strings.TrimRight(stripANSI(rSeg), " "), "│")
+		if strings.TrimSpace(rText) == "" {
+			continue // 盒右框之后没有背景内容,该行验不了右侧段
+		}
+		// 选中长行被盒盖住时:左框前与右框后的背景段都必须是暗灰纯文本
+		// (旧 SGR 拼接实现左侧片段保留日志原样式,不含 dimFG——断言可辨别)
+		if !strings.Contains(lSeg, dimFG) {
+			t.Fatalf("第 %d 行盒左边框之前的背景应为暗灰: %q", i, lSeg)
+		}
+		if !strings.Contains(rSeg, dimFG) {
+			t.Fatalf("第 %d 行盒右边框之后的背景应为暗灰: %q", i, rSeg)
+		}
+		sawLeft, sawRight = true, true
 	}
-	if !sawBoth {
+	if !sawLeft || !sawRight {
 		t.Fatal("长行的选中背景被弹窗盖住时,盒左右两侧都应是暗灰背景")
 	}
 	if c := clean[top]; !strings.Contains(c, " ┏") || !strings.Contains(c, "┓ ") {
@@ -67,7 +92,35 @@ func TestPopupBackdropDim(t *testing.T) {
 	}
 }
 
-// 弹窗顶边稳定:盒高不同的两个 tab,顶边在同一行。
+// 弹窗盒是矩形:日志行很短、视口有大片空行、或有 CJK 宽字符时,盒左边框在每一行都落在同一显示列,且左边留 1 列空格。
+func TestPopupBoxIsRect(t *testing.T) {
+	app := newTestApp()
+	app.resetViewState()
+	app.processLine(model.RawLine{Text: "short", Source: "s"})
+	app.processLine(model.RawLine{Text: strings.Repeat("中", 30), Source: "s"})
+	app.width = 160
+	app.openSourcePicker(1)
+	lines := strings.Split(stripANSI(app.View()), "\n")
+	top, bottom := popupLinesIdx(lines)
+	if top < 0 || bottom <= top {
+		t.Fatalf("未找到完整的弹窗盒: top=%d bottom=%d", top, bottom)
+	}
+	want := lineCol(lines[top], "┏")
+	for i := top; i <= bottom; i++ {
+		c := lineCol(lines[i], "┏")
+		if c < 0 {
+			c = lineCol(lines[i], "┃")
+		}
+		if c < 0 {
+			c = lineCol(lines[i], "┗")
+		}
+		if c != want || want < 1 || lines[i][want-1] != ' ' {
+			t.Fatalf("第 %d 行盒左边框在第 %d 列(应为 %d,且左侧留空格): %q", i, c, want, lines[i])
+		}
+	}
+}
+
+// 弹窗顶边稳定:盒高不同的两个 tab,顶边在同一行,且固定在日志区第 2 行(View 第 3 行)。
 func TestPopupTopStable(t *testing.T) {
 	app := newTestApp()
 	app.width, app.height = 160, 45
@@ -75,8 +128,11 @@ func TestPopupTopStable(t *testing.T) {
 	top1, _ := popupLinesIdx(strings.Split(stripANSI(app.View()), "\n"))
 	app.Update(tea.KeyMsg{Type: tea.KeyTab}) // SSH(测试环境无主机:盒很矮)
 	top2, _ := popupLinesIdx(strings.Split(stripANSI(app.View()), "\n"))
-	if top1 < 0 || top2 < 0 || top1 != top2 {
+	if top1 < 0 || top1 != top2 {
 		t.Fatalf("切 tab 后弹窗顶边从第 %d 行跳到第 %d 行", top1, top2)
+	}
+	if top1 != 3 { // View 第 0 行是主框顶边;日志区第 0、1 行透出,弹窗顶边落在日志区第 2 行
+		t.Fatalf("弹窗顶边应在 View 第 3 行,实际第 %d 行", top1)
 	}
 }
 

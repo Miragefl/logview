@@ -94,4 +94,14 @@ func TestSearchPopupKeepsLogVisible(t *testing.T) {
 	if !hasLogAbove || !hasLogBelow {
 		t.Fatalf("弹窗上下应透出日志：above=%v below=%v", hasLogAbove, hasLogBelow)
 	}
+	// 弹窗顶边固定列（overlayToVL 水平居中，与日志行长短无关）：
+	// width=120 → cw=116；搜索盒内容宽 min(60, 120-4)=60，总宽 62 → left=(116-62)/2=27；
+	// 加主框 "│ " 2 列 → 顶边 ┏ 应在第 29 显示列
+	top, _ := popupLinesIdx(lines)
+	if top < 0 {
+		t.Fatal("未找到搜索弹窗盒")
+	}
+	if c := lineCol(lines[top], "┏"); c != 29 {
+		t.Fatalf("搜索弹窗顶边 ┏ 应在第 29 列,实际第 %d 列: %q", c, lines[top])
+	}
 }

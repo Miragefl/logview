@@ -68,9 +68,14 @@ func (a *App) overlayToVL(box string, vl int) []string {
 			continue
 		}
 		bl := boxLines[i-top]
-		// 左背景：left 列中留 1 列给左侧留白空格（left==0 时无留白，lw 为 0）
+		// 左背景：left 列中留 1 列给左侧留白空格（left==0 时无留白，lw 为 0）；
+		// 截断后补空格到 lw 显示宽——日志行短于 lw、空行、CJK 宽字符跨切点时，
+		// 靠补齐保证盒左边框逐行落在同一列
 		lw := max(0, left-1)
 		leftSeg := runewidth.Truncate(plain, lw, "")
+		if pad := lw - runewidth.StringWidth(leftSeg); pad > 0 {
+			leftSeg += strings.Repeat(" ", pad)
+		}
 		// 右背景起始列 = 盒行右沿 + 1 列留白空格
 		rs := left + lipgloss.Width(bl) + 1
 		var b strings.Builder
