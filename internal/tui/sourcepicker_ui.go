@@ -354,15 +354,27 @@ func (a *App) handleSourcePickerKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		a.markUnhandled() // 仅目录浏览层提供 C-h 回上级,其余层不适用(规则2)
 		return a, nil
 	case tea.KeySpace:
-		// K8s 资源层多选;其余层空格尚未进入过滤框(F1 待行为修复任务),按
-		// 刻意无动作处理:表已登记 noop(见 keymap 各层 space 条目),此处打标
-		// 让闭合扫描对 F1 修复可双向取证——修复删除 noop 与本标记后扫描红→绿。
-		if a.sourceTab == 0 && a.pickerK8sLevel == 2 && a.pickerCursor < len(cands) {
-			v := cands[a.pickerCursor].value
-			a.pickerChecked[v] = !a.pickerChecked[v]
+		// K8s 资源层:Space 勾选光标候选(可多选)。层守卫与数据边界分开——
+		// 候选为空是数据边界(规则3):空格确实是这一层的键,只是没有可勾选的
+		// 候选,不算未处理。
+		if a.sourceTab == 0 && a.pickerK8sLevel == 2 {
+			if a.pickerCursor < len(cands) {
+				v := cands[a.pickerCursor].value
+				a.pickerChecked[v] = !a.pickerChecked[v]
+			}
 			return a, nil
 		}
-		a.markUnhandled() // 非资源层不提供空格(规则2:层守卫,F1 修复前刻意无动作)
+		// 其余层:空格进当前层输入框(F1:过滤词/表单可含空格,与字母输入同
+		// 路径收敛光标);无输入框的层才不提供(规则2:层守卫)。
+		if input := a.pickerInputRef(); input.text != nil {
+			input.handleEditKeys(msg)
+			// 输入改变列表后收敛光标到可见范围(与 KeyRunes 输入分支同款)
+			if n := len(a.visiblePickerCandidates()); a.pickerCursor >= n {
+				a.pickerCursor = max(0, n-1)
+			}
+			return a, nil
+		}
+		a.markUnhandled()
 		return a, nil
 	case tea.KeyRunes:
 		// 选择器内按 q：关 picker 回主界面（keybind-unify-r2 A1，fview 准绳：
