@@ -102,3 +102,27 @@ func TestYPrefixStillPassThrough(t *testing.T) {
 		t.Fatal("y 后按 ? 应打开帮助(透传)")
 	}
 }
+
+// ===== F5 可视选择里快按 yy =====
+
+// 可视选择里快按 yy(终端把两次 y 并成一条消息)与慢按 y 结果相同:
+// 复制选区并退出可视选择。修复前 "yy" 落到 switch 兜底,既不复制也不退出。
+func TestVisualFastYank(t *testing.T) {
+	var got []string
+	old := copyToClipboard
+	copyToClipboard = func(s string) error { got = append(got, s); return nil }
+	defer func() { copyToClipboard = old }()
+	slow, fast := newTestApp(), newTestApp()
+	for _, a := range []*App{slow, fast} {
+		pressKey(a, 'v')
+		pressKey(a, 'l')
+	}
+	pressKey(slow, 'y')
+	fast.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y', 'y'}})
+	if len(got) != 2 || got[0] == "" || got[1] != got[0] {
+		t.Fatalf("快按 yy 应与慢按 y 复制相同内容: %q", got)
+	}
+	if fast.visualMode {
+		t.Fatal("快按 yy 后应退出可视选择")
+	}
+}

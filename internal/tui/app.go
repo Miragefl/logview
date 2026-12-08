@@ -2386,8 +2386,10 @@ func (a *App) handleVisualKeys(msg tea.KeyMsg, n int) (tea.Model, tea.Cmd) {
 		a.openUnifiedPopup(1)
 	case "ctrl+x":
 		a.openUnifiedPopup(2)
-	case "y":
-		// vim-copy:字符选区复制子串(所见 message),行级保持 raw 行区间;y 后退出
+	case "y", "yy":
+		// vim-copy:字符选区复制子串(所见 message),行级保持 raw 行区间;y 后
+		// 退出。yy 是快按 y 时终端把两键并成的一条消息(F5:此前落到兜底既不
+		// 复制也不退出),与慢按 y 同语义。
 		if a.visualChar {
 			a.yankCharSel()
 		} else {
