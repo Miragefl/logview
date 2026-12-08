@@ -33,14 +33,11 @@ func (a *App) buildExportPopup(vl int) []string {
 	formatOpts[s.Format] = strings.Replace(formatOpts[s.Format], "○", "●", 1)
 	formatLine := fmt.Sprintf("%s 格式:  %s  %s", formatMarker, formatOpts[0], formatOpts[1])
 
-	// 定宽行集合：范围/格式 + 结果行（路径值不计，成功行只计前缀）
+	// 定宽行集合：范围/格式 + 成功行（只计前缀）；路径/失败行可能超宽（错误串通常自带
+	// 长路径），不计入 contentMax,渲染时经 fitPathLine 截断到盒内宽
 	widthLines := []string{scopeLine, formatLine}
-	if s.Done {
-		if s.Err != nil {
-			widthLines = append(widthLines, fmt.Sprintf("✗ 导出失败: %v", s.Err))
-		} else {
-			widthLines = append(widthLines, fmt.Sprintf("✓ 已导出 %d 条 → ", s.Exported))
-		}
+	if s.Done && s.Err == nil {
+		widthLines = append(widthLines, fmt.Sprintf("✓ 已导出 %d 条 → ", s.Exported))
 	}
 	boxW := a.popupWidth(max(popupContentMax(strings.Join(widthLines, "\n")), displayWidth(" 导出日志 ")), 44)
 
@@ -52,7 +49,8 @@ func (a *App) buildExportPopup(vl int) []string {
 	lines := []string{scopeLine, formatLine, fitPathLine(fmt.Sprintf("%s 路径:  ", pathMarker), s.FilePath, boxW-2)}
 	if s.Done {
 		if s.Err != nil {
-			lines = append(lines, "", fmt.Sprintf("✗ 导出失败: %v", s.Err))
+			// 失败行与路径行同等处理:错误串可能自带长路径,经同一截断 helper 保证整行 ≤ 盒内宽
+			lines = append(lines, "", fitPathLine("✗ 导出失败: ", fmt.Sprintf("%v", s.Err), boxW-2))
 		} else {
 			lines = append(lines, "", fitPathLine(fmt.Sprintf("✓ 已导出 %d 条 → ", s.Exported), s.FilePath, boxW-2))
 		}

@@ -112,8 +112,8 @@ func renderHelpSections(secs []helpSection) string {
 
 // helpKept 一栏在预算内按序保留的分组数与保留行数（单一事实源，切分与渲染共用）：
 // 该栏总高 ≤ budget → 全留；首组本体都放不下 → 保留 0 组；否则首组必留，其后逐组累加，
-// 给提示行预留 1 行：已留高 + 该组高 + 1 > budget 即停（因此 n ≥ 1 时 keptH ≤ budget-1，
-// “首组恰好填满预算”的省略场景即首组高 == budget）。
+// 给提示行预留 1 行：已留高 + 该组高 + 1 > budget 即停（因此 n ≥ 2 时 keptH ≤ budget-1，
+// n=1 且首组恰填满预算时 keptH 可等于 budget，“首组恰好填满预算”的省略场景即首组高 == budget）。
 func helpKept(secs []helpSection, budget int) (n, keptH int) {
 	total := 0
 	for _, sec := range secs {
@@ -171,9 +171,13 @@ func helpSplitIndex(secs []helpSection, budget int) int {
 }
 
 // renderHelpColumn 按预算渲染一栏（组为单位保持分组完整，含截断提示）：
-// 该栏总高 ≤ budget → 全量渲染；n == 0（连首组都放不下）→ 只输出提示行；
+// budget == 0 → 返回空串（只画 chrome，不出正文与提示行）；该栏总高 ≤ budget → 全量渲染；
+// n == 0（连首组都放不下）→ 只输出提示行；
 // n ≥ 1 且保留高 + 1 > budget（首组恰好填满预算）→ 省略提示行；否则追加提示行。
 func renderHelpColumn(secs []helpSection, budget int) string {
+	if budget == 0 {
+		return ""
+	}
 	total := 0
 	for _, sec := range secs {
 		total += sectionHeight(sec)
@@ -187,15 +191,16 @@ func renderHelpColumn(secs []helpSection, budget int) string {
 }
 
 // buildHelpPopup 宽终端双栏切分（预算感知，按丢弃损失选切分点）；高度按预算
-// （vl-4：标题 + 分隔线 + 上下边框，不足 6 取 6）控制，装不下时按分组边界截断并提示。
-// 双栏条件内容驱动：切分后两栏完整内容 + 中缝 2 + 边框 2 + 余量 4 放不进终端宽
-// （即 a.width < lw+rw+10）时退回单栏——避免 lipgloss 对超宽行强制折行把盒撑高。
+// （vl-4：标题 + 分隔线 + 上下边框，下限 0 = 只画 chrome）控制，装不下时按分组边界
+// 截断并提示。双栏条件内容驱动：切分后两栏完整内容 + 中缝 2 + padding 2 + 边框 2 +
+// 余量 4 放不进终端宽（即 a.width < lw+rw+10）时退回单栏——避免 lipgloss 对超宽行
+// 强制折行把盒撑高。
 func (a *App) buildHelpPopup(vl int) []string {
 	sections := helpSections()
 
 	budget := vl - 4
-	if budget < 6 {
-		budget = 6
+	if budget < 0 {
+		budget = 0
 	}
 
 	var body string
@@ -203,7 +208,8 @@ func (a *App) buildHelpPopup(vl int) []string {
 	k := helpSplitIndex(sections, budget)
 	lw := popupContentMax(renderHelpSections(sections[:k]))
 	rw := popupContentMax(renderHelpSections(sections[k:]))
-	if a.width >= lw+rw+10 {
+	// budget > 0:预算 0 时两栏都是空串,JoinHorizontal 仍会拼出中缝行,把盒撑过 vl
+	if budget > 0 && a.width >= lw+rw+10 {
 		// 双栏：左右栏各按预算渲染；宽度 = 两栏完整内容 + 中缝 2 列
 		left := renderHelpColumn(sections[:k], budget)
 		right := renderHelpColumn(sections[k:], budget)

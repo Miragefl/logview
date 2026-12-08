@@ -55,7 +55,8 @@ func (a *App) buildDetailPanel(vl int) []string {
 	}
 	line := lines[a.cursor]
 
-	// message/raw 的 wrap 依赖盒宽：先按下限/封顶定宽拼正文，再按实际内容宽校一次
+	// message/raw 的 wrap 依赖盒宽：先按下限/封顶定宽,再按该宽拼正文
+	// (正文各行宽恒 ≤ boxW-6,无需再按内容校宽)
 	boxW := a.popupWidth(0, 60)
 	inner := boxW - 8 // padding/边框/缩进预留
 	if inner < 20 {
@@ -113,12 +114,19 @@ func (a *App) buildDetailPanel(vl int) []string {
 		content.WriteString("  " + DetailDimStyle.Render(wl) + "\n")
 	}
 
-	// 高度预算：正文行数 ≤ vl-5（标题+分隔线+空行+上下边框；不足 4 取 4），保证盒高
-	// 不超过日志区、底边框完整。超出时保留前面的行、丢弃剩余行，末尾追加暗色省略提示。
+	// 高度预算：正文行数 ≤ vl-5（标题+分隔线+空行+上下边框；下限 0 = 只画 chrome），
+	// 保证盒高不超过日志区、底边框完整。超出时保留前面的行、丢弃剩余行，末尾追加暗色省略提示。
 	rows := strings.Split(strings.TrimRight(content.String(), "\n"), "\n")
 	budget := vl - 5
-	if budget < 4 {
-		budget = 4
+	if budget < 0 {
+		budget = 0
+	}
+	if budget == 0 {
+		// 预算为 0 = 只画 chrome(标题+分隔线+空行):正文为空、不截断、不出提示行。
+		// popupChrome 的尾空行会被 renderPopupBox 的 TrimRight 吃掉,改用紧凑 chrome
+		// 加一个空格行占住空行,盒高恰为日志区高。
+		box := renderPopupBox(popupChromeCompact("行详情", boxW)+" ", boxW)
+		return a.overlayToVL(box, vl, true)
 	}
 	if len(rows) > budget {
 		dropped := len(rows) - budget + 1
@@ -127,9 +135,6 @@ func (a *App) buildDetailPanel(vl int) []string {
 	}
 	body := strings.Join(rows, "\n")
 
-	// 盒宽按实际内容再定一次（封顶内生效）：字段行折行、message/raw 缩进 2 后各逻辑行
-	// ≤ inner+2，一般维持初始宽；标题更宽或极窄终端时兜底。
-	boxW = a.popupWidth(max(popupContentMax(body), displayWidth(" 行详情 ")), 60)
 	box := renderPopupBox(popupChrome("行详情", boxW)+body, boxW)
 	return a.overlayToVL(box, vl, true)
 }

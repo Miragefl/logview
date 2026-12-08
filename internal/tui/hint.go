@@ -42,7 +42,8 @@ func popupChrome(title string, boxW int) string {
 	return PopupActiveTabStyle.Render(" "+title+" ") + "\n" + popupTabSep(boxW) + "\n\n"
 }
 
-// popupChromeCompact popupChrome 的紧凑版：标题行 + 通栏分隔线，无空行（帮助弹窗用）。
+// popupChromeCompact popupChrome 的紧凑版：标题行 + 通栏分隔线，无空行（帮助弹窗、
+// 预算 0 的行详情用）。
 func popupChromeCompact(title string, boxW int) string {
 	return PopupActiveTabStyle.Render(" "+title+" ") + "\n" + popupTabSep(boxW) + "\n"
 }

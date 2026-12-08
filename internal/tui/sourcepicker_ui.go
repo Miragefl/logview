@@ -1461,15 +1461,9 @@ func (a *App) buildSourcePickerLines(vl int) []string {
 	}
 
 	// 内容驱动动态宽(picker-width-hints):最长内容行(含 tab 行)决定 boxW——
-	// 超宽行撑开弹窗刚好装下,短内容保持 64 视觉零变化,窄终端封顶 a.width-4。
+	// 超宽行撑开弹窗刚好装下,短内容保持 64 视觉零变化,窄终端封顶 a.width-6。
 	tabLine := strings.Join(tabParts, "  ")
-	maxW := displayWidth(tabLine)
-	for _, l := range strings.Split(content.String(), "\n") {
-		if w := displayWidth(l); w > maxW {
-			maxW = w
-		}
-	}
-	boxW := pickerBoxW(maxW, a.width)
+	boxW := pickerBoxW(max(displayWidth(tabLine), popupContentMax(content.String())), a.width)
 	full := tabLine + "\n" + popupTabSep(boxW) + "\n\n" + content.String()
 	return a.overlayToVL(renderPopupBox(full, boxW), vl, true)
 }

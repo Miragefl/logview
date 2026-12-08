@@ -117,7 +117,7 @@ func TestPopupBoxIsRect(t *testing.T) {
 			app.processLine(model.RawLine{Text: "short", Source: "s"})
 		case 1: // 1 个 ASCII 前缀让 CJK 宽字符恰好跨在切点上(切点落在某个"中"的中间)
 			app.processLine(model.RawLine{Text: "x" + strings.Repeat("中", 30), Source: "s"})
-		default: // 超过内容区宽,会折成两个视觉行
+		default: // 超过内容区宽,被截断的长行(normal 模式只折光标行)
 			app.processLine(model.RawLine{Text: strings.Repeat("x", 180), Source: "s"})
 		}
 	}
@@ -310,10 +310,12 @@ func TestModalPopupDimsWholeArea(t *testing.T) {
 	}
 	// 模态:盒下方的日志行同样被调暗
 	rawLines := strings.Split(app.View(), "\n")
-	if _, bottom := popupLinesIdx(strings.Split(stripANSI(app.View()), "\n")); bottom > 0 && bottom+1 < len(rawLines) {
-		if rb := rawLines[bottom+1]; strings.Contains(rb, infoFG) {
-			t.Fatalf("模态弹窗应把盒下方的日志行也调暗: %q", stripANSI(rb))
-		}
+	_, bottom := popupLinesIdx(strings.Split(stripANSI(app.View()), "\n"))
+	if bottom < 0 || bottom+1 >= len(rawLines) {
+		t.Fatalf("测试场景失效:弹窗盒贴底,无法检验盒下方行(bottom=%d, 总行数=%d)", bottom, len(rawLines))
+	}
+	if rb := rawLines[bottom+1]; strings.Contains(rb, infoFG) {
+		t.Fatalf("模态弹窗应把盒下方的日志行也调暗: %q", stripANSI(rb))
 	}
 	app2 := newApp()
 	app2.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}}) // 搜索:盒外的行保留原色
@@ -371,6 +373,22 @@ func TestDetailPanelFitsHeight(t *testing.T) {
 	}
 }
 
+// 极矮终端下行详情只画 chrome,盒高恰为日志区高,底边框完整。
+func TestDetailPanelTinyTerminal(t *testing.T) {
+	for _, h := range []int{9, 10} { // vl = 5 / 6
+		app := newTestApp()
+		app.width, app.height = 160, h
+		app.processLine(model.RawLine{Text: strings.Repeat("long message ", 200), Source: "app"})
+		app.cursor = len(app.viewLines()) - 1
+		app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+		lines := strings.Split(stripANSI(app.View()), "\n")
+		top, bottom := popupLinesIdx(lines)
+		if top < 0 || bottom-top+1 != app.visibleLines() {
+			t.Fatalf("高 %d: 行详情盒高应为 %d,实际 %d..%d", h, app.visibleLines(), top, bottom)
+		}
+	}
+}
+
 // 弹窗宽度:内容驱动 + 下限,封顶 a.width-6(主框内容区),极窄终端下限保护 16。
 func TestPopupWidth(t *testing.T) {
 	app := newTestApp()
@@ -409,7 +427,9 @@ func TestHelpPopupFitsHeight(t *testing.T) {
 		{100, 24, false, false, true, true},  // 单栏重度截断(100 列放不下 106 列双栏内容),有提示
 		{80, 21, false, false, false, true},  // 单栏首组恰好填满预算:省略提示行,盒恰为日志区高
 		{100, 42, false, false, true, true},  // 100 列放不下完整双栏 → 退回单栏,不折行、不溢出
-		{160, 14, false, false, true, false}, // 极矮:连首组都放不下,两栏都只剩提示,盒仍完整
+		{160, 14, false, false, true, false}, // 极矮:连首组都放不下,左栏只剩提示,右栏保留首组("日志级别"),盒仍完整
+		{160, 9, false, false, true, false},  // vl=5、预算 1:两栏都只剩提示,盒高 5 == vl
+		{160, 8, false, false, false, false}, // vl=4、预算 0:只画标题与分隔线,盒高 4 == vl,无提示
 	}
 	for _, c := range cases {
 		app := newTestApp()
@@ -433,6 +453,11 @@ func TestHelpPopupFitsHeight(t *testing.T) {
 			// 双栏时同行右半是右栏首组标题(JoinHorizontal 同行拼接),按前缀钉住左栏首组
 			if !strings.HasPrefix(in3, "导航") {
 				t.Fatalf("%dx%d: 分隔线下应直接是分组标题\"导航\",实际 %q", c.w, c.h, in3)
+			}
+		} else if c.h == 8 {
+			// 预算 0:没有提示行,分隔线下即底边框(boxInterior 为空串)
+			if in3 != "" {
+				t.Fatalf("%dx%d: 预算 0 时分隔线下应为空(底边框),实际 %q", c.w, c.h, in3)
 			}
 		} else if !strings.Contains(in3, "放大终端") {
 			t.Fatalf("%dx%d: 首组放不下时分隔线下应直接是截断提示,实际 %q", c.w, c.h, in3)
