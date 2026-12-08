@@ -53,7 +53,7 @@ func TestSearchHistPopupEmpty(t *testing.T) {
 // 列表展开时，搜索弹窗应渲染出历史词条与选中标记、改提示行。
 func TestSearchHistPopupRender(t *testing.T) {
 	app := newTestApp()
-	app.searchHistory = []string{"ERROR", "WARN"} // append 顺序，WARN 最新
+	app.searchHistory = []string{"ERROR", "WARN"}                  // append 顺序，WARN 最新
 	app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}}) // 进搜索
 	app.Update(fakeKey("ctrl+r"))                                  // 打开列表
 
@@ -67,8 +67,10 @@ func TestSearchHistPopupRender(t *testing.T) {
 	if warnPos < 0 || errPos < 0 || warnPos > errPos {
 		t.Fatalf("最新历史 WARN 应在 ERROR 之上，warnPos=%d errPos=%d", warnPos, errPos)
 	}
-	if !strings.Contains(view, "C-r") {
-		t.Fatalf("弹窗 hint 已移除，历史快捷键应由底栏显示（C-r），view=\n%s", view)
+	// 底栏按界面分层（keymap-registry）：历史列表态显示自己的核心键
+	// （↑/↓ 选择 / Enter 填入 / Esc 关闭列表）；C-r 列表内再按无动作，不再展示。
+	if !strings.Contains(view, "关闭列表") {
+		t.Fatalf("弹窗 hint 已移除，历史快捷键应由底栏显示（Esc 关闭列表），view=\n%s", view)
 	}
 }
 
@@ -161,9 +163,9 @@ func TestSearchHistPopupCtrlRNoop(t *testing.T) {
 	app := newTestApp()
 	app.searchHistory = []string{"ERROR", "WARN"} // n=2，使 KeyDown 能把 cursor 移到 1
 	app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	app.Update(fakeKey("ctrl+r"))                     // 打开 → cursor=0
-	app.Update(tea.KeyMsg{Type: tea.KeyDown})         // cursor=1
-	app.Update(fakeKey("ctrl+r"))                     // 列表内再 ctrl+r：应无操作
+	app.Update(fakeKey("ctrl+r"))             // 打开 → cursor=0
+	app.Update(tea.KeyMsg{Type: tea.KeyDown}) // cursor=1
+	app.Update(fakeKey("ctrl+r"))             // 列表内再 ctrl+r：应无操作
 	if !app.searchHistMode {
 		t.Fatalf("列表内 ctrl+r 应保持展开")
 	}
@@ -184,7 +186,7 @@ func TestSearchHistPopupCharClosesAndTypes(t *testing.T) {
 	// 进入搜索不会清空 searchInput（app.go 进搜索分支仅重置 cursor），
 	// 这里显式清空，确保 'x' 是续输产生的唯一输入（与 EnterFills 测试一致）。
 	app.searchInput = ""
-	app.Update(fakeKey("ctrl+r")) // 打开
+	app.Update(fakeKey("ctrl+r"))                                  // 打开
 	app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}}) // 续输字符
 	if app.searchHistMode {
 		t.Fatalf("字符键应关闭列表")

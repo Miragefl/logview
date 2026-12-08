@@ -15,174 +15,26 @@ type helpItem struct {
 	desc string
 }
 
-// shortcutItems 返回当前模式的快捷键提示（学习用，可隐藏）。
+// shortcutItems 返回当前界面的快捷键提示（学习用，可隐藏）：
+// 按 keyContext() 判定界面，从键位表取该界面 TierCore 条目，按表序生成
+// 键帽与说明——键帽/说明一律取自表，本函数不出现任何字面量。
+// 标记列表 / 统计面板是非模态浮层（主界面键仍生效），先浮层自身核心键，
+// 再接主界面核心键。
 func (a *App) shortcutItems() []helpItem {
-	switch {
-	case a.detailMode:
-		return []helpItem{
-			{"C-j/C-k", "上下换行"},
-			{"y", "复制该行"},
-			{"Esc/d", "关闭"},
-		}
-	case a.sourcePickerMode:
-		return a.pickerShortcutItems()
-	case a.sshPwMode:
-		return []helpItem{
-			{"Enter", "重连"},
-			{"Esc", "取消"},
-		}
-	case a.helpMode:
-		return []helpItem{
-			{"任意键", "关闭"},
-		}
-	case a.statsPanel:
-		return []helpItem{
-			{"S/Esc", "关闭"},
-		}
-	case a.searchMode:
-		return []helpItem{
-			{"Enter", "确认"},
-			{"Tab", "切换分区"},
-			{"C-t", "时间片"},
-			{"C-j/C-k", "历史/词表导航"},
-			{"C-d", "删词(高亮/隐藏)"},
-			{"C-r", "历史"},
-			{"Esc", "取消"},
-		}
-	case a.visualMode:
-		return []helpItem{
-			{"j/k", "上下移动"},
-			{"g/G", "顶/底"},
-			{"y", "复制选中"},
-			{"Esc", "退出选择"},
-		}
-	case a.panelFocus:
-		return []helpItem{
-			{"C-k/↑ C-j/↓", "移动"},
-			{"Space/Enter", "切换显示"},
-			{"Esc/q", "关闭"},
-		}
-	case a.exportMode:
-		return []helpItem{
-			{"C-k/↑ C-j/↓", "移动"},
-			{"←/h →/l", "切换选项"},
-			{"Enter", "导出"},
-			{"Esc/q", "关闭"},
-		}
-	case a.encPopup: // 编码选择弹窗（键位提示沉底部栏，盒内不印）
-		return []helpItem{
-			{"C-j/C-k", "移动"},
-			{"Enter", "应用"},
-			{"Esc", "关闭"},
-		}
-	case a.encConfirming: // 编码切换确认层（键位提示沉底部栏，盒内不印）
-		return []helpItem{
-			{"y", "继续"},
-			{"n", "取消"},
-		}
-	default:
-		return []helpItem{
-			{"/", "搜索"},
-			{"o", "切换源"},
-			{"F", "字段"},
-			{"E/W/I/D/A", "级别"},
-			{"s", "导出"},
-			{"C-w", "换行"},
-			{"d", "行详情"},
-			{"C-e", "展开"},
-			{"v/y", "选择复制"},
-			{"?", "帮助"},
-			{"\\", "收起提示"},
+	ctx := a.keyContext()
+	var items []helpItem
+	add := func(c Ctx) {
+		for _, b := range bindings(c) {
+			if b.Tier == TierCore {
+				items = append(items, helpItem{keyLabel(b), b.Desc})
+			}
 		}
 	}
-}
-
-// pickerShortcutItems 源选择器按需键位：tab×层级×输入态返回当前实际可用的
-// 快捷键（picker-width-hints，正本为 handleSourcePickerKeys 实测行为——
-// 弹窗内不再印快捷键 hint，此栏是唯一提示源）。
-func (a *App) pickerShortcutItems() []helpItem {
-	switch {
-	case a.sourceTab == 2 && a.pickerSSHInputMode: // 新增主机表单(keybind-unify-r2 A3:C-a 进)
-		return []helpItem{
-			{"Enter", "保存"},
-			{"Esc", "取消"},
-			{"Tab", "切分类"},
-		}
-	case a.sourceTab == 2 && a.pickerSSHHost == "": // 主机列表·过滤态
-		return []helpItem{
-			{"Enter", "连接"},
-			{"C-j/C-k", "移动"},
-			{"C-a", "新增主机"},
-			{"C-d", "删除"},
-			{"Tab", "切分类"},
-			{"Esc", "关闭"},
-		}
-	case a.sourceTab == 3 && a.pickerFRPLevel == 1: // 新建/编辑表单
-		return []helpItem{
-			{"Enter", "下一步"},
-			{"C-u", "清空"},
-			{"Esc", "回退"},
-			{"Tab", "切分类"},
-		}
-	case a.sourceTab == 3 && a.pickerFRPLevel == 2: // 远程目录浏览
-		return []helpItem{
-			{"Enter", "打开"},
-			{"C-j/C-k", "移动"},
-			{"Backspace", "删词/上级"},
-			{"C-h", "上级"},
-			{"Tab", "切分类"},
-			{"Esc", "返回"},
-		}
-	case a.sourceTab == 3: // FRP 连接列表(L0)
-		return []helpItem{
-			{"Enter", "连接"},
-			{"C-j/C-k", "移动"},
-			{"C-a", "新增"},
-			{"C-e", "编辑"},
-			{"C-d", "删除"},
-			{"Tab", "切分类"},
-			{"Esc", "关闭"},
-		}
-	case a.sourceTab == 0 && a.pickerK8sLevel == 2: // 资源层(多选)
-		return []helpItem{
-			{"Enter", "打开"},
-			{"Space", "多选"},
-			{"C-j/C-k", "移动"},
-			{"C-c/C-n", "直达"},
-			{"Tab", "切分类"},
-			{"Esc", "返回"},
-		}
-	case a.sourceTab == 0: // K8s ctx/ns 层
-		enter, esc := "进入", "关闭"
-		if a.pickerK8sLevel == 1 {
-			enter, esc = "选择", "返回"
-		}
-		return []helpItem{
-			{"Enter", enter},
-			{"C-j/C-k", "移动"},
-			{"C-c/C-n", "直达"},
-			{"Tab", "切分类"},
-			{"Esc", esc},
-		}
-	case a.sourceTab == 2: // SSH 目录浏览(Esc 回主机层,不关弹窗)
-		return []helpItem{
-			{"Enter", "打开"},
-			{"C-j/C-k", "移动"},
-			{"Backspace", "删词/上级"},
-			{"C-h", "上级"},
-			{"Tab", "切分类"},
-			{"Esc", "返回"},
-		}
-	default: // 本地目录浏览
-		return []helpItem{
-			{"Enter", "打开"},
-			{"C-j/C-k", "移动"},
-			{"Backspace", "删词/上级"},
-			{"C-h", "上级"},
-			{"Tab", "切分类"},
-			{"Esc", "关闭"},
-		}
+	add(ctx)
+	if ctx == CtxMarkList || ctx == CtxStats {
+		add(CtxMain)
 	}
+	return items
 }
 
 // statusItems 返回常驻状态徽章（运行时反馈，不可隐藏）。
