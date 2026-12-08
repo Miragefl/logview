@@ -883,6 +883,37 @@ func (a *App) markListOverlay(cw int) string {
 	return box.Render(title + "\n" + strings.Join(body, "\n"))
 }
 
+// truncateVisible 按显示宽度截取行（保留行内 ANSI 序列，在宽度处截断）。
+func truncateVisible(line string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	var b strings.Builder
+	acc := 0
+	inEsc := false
+	for _, r := range line {
+		if inEsc {
+			b.WriteRune(r)
+			if r == 'm' {
+				inEsc = false
+			}
+			continue
+		}
+		if r == '\x1b' {
+			inEsc = true
+			b.WriteRune(r)
+			continue
+		}
+		rw := runewidth.RuneWidth(r)
+		if acc+rw > w {
+			break
+		}
+		acc += rw
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
 // overlayRightTop 浮层叠加（ANSI 感知）：从背景第 y 行起，把 box 各行贴到行内
 // x 显示列处（背景行按 truncateVisible 截前缀，浮层覆盖右侧）。lipgloss v1.1.0
 // 无 Overlay API，自写（keybind-unify-r2 A2）。

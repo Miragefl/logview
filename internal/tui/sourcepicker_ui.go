@@ -1477,9 +1477,9 @@ func (a *App) buildSourcePickerLines(vl int) []string {
 
 // pickerBoxW 计算选择器弹窗内容宽（lipgloss Width 口径，含左右 padding 各 1）：
 // 内容不超 64 时保持现状视觉零变化；超长行驱动撑宽（+2 padding 恰好装下）；
-// 窄终端封顶 termW-4（边框 2 + padding 2，box 总宽不越终端）。
+// 窄终端封顶 termW-6（主框内容区 cw = termW-4，弹窗总宽 boxW+2 ≤ cw）。
 func pickerBoxW(maxContentW, termW int) int {
-	return min(max(64, maxContentW+2), termW-4)
+	return min(max(64, maxContentW+2), termW-6)
 }
 
 // breadcrumbChain 把路径拆成徽章链：/var/log/app → [ / ][ var ][ log ][ app ]。

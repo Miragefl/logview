@@ -76,9 +76,9 @@ func TestSearchPopupKeepsLogVisible(t *testing.T) {
 	view := app.View()
 	lines := strings.Split(view, "\n")
 	vl := app.visibleLines()
-	// 弹窗上方（日志区前几行）应有日志内容透出
+	// 弹窗上方（顶边固定日志区第 2 行，盒上方仅前 2 行）应有日志内容透出
 	hasLogAbove := false
-	for i := 4; i < 4+3 && i < len(lines); i++ {
+	for i := 1; i < 3 && i < len(lines); i++ {
 		if strings.Contains(stripANSI(lines[i]), "boom") {
 			hasLogAbove = true
 			break

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/Miragefl/logview/internal/model"
 	"github.com/mattn/go-runewidth"
 )
 
@@ -17,8 +18,11 @@ func (a *App) buildPopupLines(vl int) []string {
 	return a.overlayToVL(box, vl)
 }
 
-// overlayToVL 把 box 居中放置在日志区上：底层渲染日志行，弹窗覆盖中部，
-// 弹窗上下/左右的日志保持可见（可边看日志边操作）。切分成恰好 vl 行。
+// overlayToVL 把 box 以“遮罩”方式合成到日志区：背景行先 StripANSI 去样式，再在纯文本
+// 上按显示宽度切左右，左右背景段统一 DetailDimStyle 暗灰渲染——弹窗周围不透出日志原
+// 样式（选中底色不会漏进弹窗左边框格）。弹窗顶边固定在日志区第 2 行（盒高 ≥ vl-2 时
+// 贴顶），盒左右各留 1 列空格（贴到内容区左沿时左侧没有，贴到右沿时右侧没有）。
+// 切分成恰好 vl 行。
 func (a *App) overlayToVL(box string, vl int) []string {
 	boxLines := strings.Split(box, "\n")
 	bh := len(boxLines)
@@ -32,9 +36,15 @@ func (a *App) overlayToVL(box string, vl int) []string {
 			bw = w
 		}
 	}
-	// 垂直 1/3 处起（偏上），水平居中（以内容区宽度为基准，弹窗在边框内居中）
 	cw := a.contentWidth()
-	top := (vl - bh) / 3
+	// 顶边稳定：固定第 2 行；盒高接近 vl（≥ vl-2）时贴顶；再兜底盒底不越界、不低于 0
+	top := 2
+	if bh >= vl-2 {
+		top = 0
+	}
+	if top > vl-bh {
+		top = vl - bh
+	}
 	if top < 0 {
 		top = 0
 	}
@@ -46,86 +56,39 @@ func (a *App) overlayToVL(box string, vl int) []string {
 	logLines := a.buildLogLines(vl)
 	out := make([]string, vl)
 	for i := 0; i < vl; i++ {
-		var log string
+		var plain string
 		if i < len(logLines) {
-			log = logLines[i]
+			plain = model.StripANSI(logLines[i])
 		}
-		if i >= top && i < top+bh {
-			bl := boxLines[i-top]
-			leftPart := truncateVisible(log, left)
-			// 日志行不足 left 宽时补空格，保证弹窗水平位置稳定
-			if pad := left - lipgloss.Width(leftPart); pad > 0 {
-				leftPart += strings.Repeat(" ", pad)
+		if i < top || i >= top+bh {
+			// 盒外行：整行暗灰纯文本；空行输出空串（不渲染空串）
+			if plain != "" {
+				out[i] = DetailDimStyle.Render(plain)
 			}
-			rightStart := left + lipgloss.Width(bl)
-			rightPart := ""
-			if rightStart < cw {
-				rightPart = truncateVisible(stripANSIPrefix(log, rightStart), cw-rightStart)
-			}
-			out[i] = leftPart + bl + rightPart
-		} else {
-			out[i] = log
+			continue
 		}
+		bl := boxLines[i-top]
+		// 左背景：left 列中留 1 列给左侧留白空格（left==0 时无留白，lw 为 0）
+		lw := max(0, left-1)
+		leftSeg := runewidth.Truncate(plain, lw, "")
+		// 右背景起始列 = 盒行右沿 + 1 列留白空格
+		rs := left + lipgloss.Width(bl) + 1
+		var b strings.Builder
+		if leftSeg != "" {
+			b.WriteString(DetailDimStyle.Render(leftSeg))
+		}
+		if left > 0 {
+			b.WriteString(" ")
+		}
+		b.WriteString(bl)
+		if rs <= cw {
+			// 盒未贴到右沿：留白空格 + 右背景段（贴到右沿时右侧没有）
+			b.WriteString(" ")
+			if right := runewidth.Truncate(runewidth.TruncateLeft(plain, rs, ""), cw-rs, ""); right != "" {
+				b.WriteString(DetailDimStyle.Render(right))
+			}
+		}
+		out[i] = b.String()
 	}
 	return out
-}
-
-// overlayToVLPlain 兼容保留：与 overlayToVL 相同（日志透出）。
-func (a *App) overlayToVLPlain(box string, vl int) []string {
-	return a.overlayToVL(box, vl)
-}
-
-// truncateVisible 按显示宽度截取行（保留行内 ANSI 序列，在宽度处截断）。
-func truncateVisible(line string, w int) string {
-	if w <= 0 {
-		return ""
-	}
-	var b strings.Builder
-	acc := 0
-	inEsc := false
-	for _, r := range line {
-		if inEsc {
-			b.WriteRune(r)
-			if r == 'm' {
-				inEsc = false
-			}
-			continue
-		}
-		if r == '\x1b' {
-			inEsc = true
-			b.WriteRune(r)
-			continue
-		}
-		rw := runewidth.RuneWidth(r)
-		if acc+rw > w {
-			break
-		}
-		acc += rw
-		b.WriteRune(r)
-	}
-	return b.String()
-}
-
-// stripANSIPrefix 跳过行首指定显示宽度后返回剩余部分（ANSI 感知）。
-func stripANSIPrefix(line string, w int) string {
-	acc := 0
-	inEsc := false
-	for i, r := range line {
-		if inEsc {
-			if r == 'm' {
-				inEsc = false
-			}
-			continue
-		}
-		if r == '\x1b' {
-			inEsc = true
-			continue
-		}
-		acc += runewidth.RuneWidth(r)
-		if acc >= w {
-			rest := line[i+len(string(r)):]
-			return rest
-		}
-	}
-	return ""
 }

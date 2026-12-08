@@ -684,14 +684,14 @@ func TestSourcePickerLinesHidesUnavailableTabs(t *testing.T) {
 	}
 }
 
-// pickerBoxW 纯函数表驱动：下限 64（视觉零变化）/ 内容驱动 / 窄终端上限 termW-4。
+// pickerBoxW 纯函数表驱动：下限 64（视觉零变化）/ 内容驱动 / 窄终端上限 termW-6。
 func TestPickerBoxW(t *testing.T) {
 	cases := []struct{ maxW, termW, want int }{
 		{30, 200, 64},   // 内容短：下限 64
 		{60, 200, 64},   // 60+2=62 仍在 64 内
 		{100, 200, 102}, // 内容驱动：最长行+2 padding 恰好装下
-		{100, 68, 64},   // 上限恰为 64
-		{100, 60, 56},   // 窄终端：termW-4 压过下限
+		{100, 70, 64},   // 上限恰为 64（termW-6）
+		{100, 60, 54},   // 窄终端：termW-6 压过下限
 	}
 	for _, c := range cases {
 		if got := pickerBoxW(c.maxW, c.termW); got != c.want {
