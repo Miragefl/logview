@@ -1,3 +1,5 @@
+//go:generate go run ./keymapdoc
+
 package tui
 
 import "strings"
@@ -506,6 +508,43 @@ func keycapOf(c Ctx, key string) string {
 		}
 	}
 	return "?" + key
+}
+
+// KeymapMarkdown 生成 README"TUI 全量键位表"折叠块的内容:
+// "#### 全局"一节(全局键)+ 按常量顺序每个界面一节;每节一张两列表,
+// 只列核心与进阶(TierHidden 不列——隐藏条目是闭合登记,不是用户按键)。
+// 键位列 = 该绑定全部触发键逐个经 keycapName 缩写、单独加反引号、用 · 连接
+// (不用提示条的紧凑 Show:README 要的是全量,多键序列如 zt 原样);
+// 功能列取 Desc。全局键只在"全局"一节出现一次,各界面节取 keymap[c]
+// 本层登记的键,不并 bindings(c) 尾部的全局键(与帮助"只出现一次"同口径)。
+// keymapdoc 生成器与同步守卫测试共用本函数,
+// 它是 README 键位表的单一事实源。
+func KeymapMarkdown() string {
+	var sb strings.Builder
+	// section 写出一节:标题 + 两列表;表尾自带换行,节间空行由调用侧补
+	section := func(title string, bs []Binding) {
+		sb.WriteString("#### " + title + "\n\n")
+		sb.WriteString("| 按键 | 功能 |\n")
+		sb.WriteString("|---|---|\n")
+		for _, b := range bs {
+			if b.Tier == TierHidden {
+				continue
+			}
+			keys := make([]string, 0, len(b.Keys))
+			for _, k := range b.Keys {
+				keys = append(keys, "`"+keycapName(k)+"`")
+			}
+			sb.WriteString("| " + strings.Join(keys, " · ") + " | " + b.Desc + " |\n")
+		}
+	}
+	section("全局", globalBindings())
+	for c := Ctx(0); c < ctxCount; c++ {
+		sb.WriteString("\n") // 节与节之间留一个空行
+		// 界面节只取本层登记的键;全局键已单列"全局"一节,不再逐节重复
+		// (bindings(c) 会在非选择器层尾部并全局键,这里不用它)
+		section(c.String(), keymap[c])
+	}
+	return strings.TrimRight(sb.String(), "\n")
 }
 
 // keyContext 按 Update 的分发优先级判定当前界面(app.go KeyMsg 分支的同一顺序),
