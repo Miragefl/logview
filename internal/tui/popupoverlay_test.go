@@ -92,30 +92,50 @@ func TestPopupBackdropDim(t *testing.T) {
 	}
 }
 
-// 弹窗盒是矩形:日志行很短、视口有大片空行、或有 CJK 宽字符时,盒左边框在每一行都落在同一显示列,且左边留 1 列空格。
+// 弹窗盒是矩形:日志行长短混排(短行 / CJK 宽字符跨切点 / 会折行的长行)铺满视口时,
+// 盒上/中/下每一行的左边框都在同一显示列,且紧邻左侧是 1 个空格(留白)。
+// (执行期修订:初版只灌 2 行,短行/CJK 行落在盒上方,RED 是字节索引错位的巧合——复审实证)
 func TestPopupBoxIsRect(t *testing.T) {
 	app := newTestApp()
 	app.resetViewState()
-	app.processLine(model.RawLine{Text: "short", Source: "s"})
-	app.processLine(model.RawLine{Text: strings.Repeat("中", 30), Source: "s"})
 	app.width = 160
+	// 铺满整个视口(top=2 + 盒高),让短行与 CJK 行确实落在盒下
+	for i := 0; i < 40; i++ {
+		switch i % 3 {
+		case 0:
+			app.processLine(model.RawLine{Text: "short", Source: "s"})
+		case 1: // 1 个 ASCII 前缀让 CJK 宽字符恰好跨在切点上(切点落在某个"中"的中间)
+			app.processLine(model.RawLine{Text: "x" + strings.Repeat("中", 30), Source: "s"})
+		default: // 超过内容区宽,会折成两个视觉行
+			app.processLine(model.RawLine{Text: strings.Repeat("x", 180), Source: "s"})
+		}
+	}
 	app.openSourcePicker(1)
 	lines := strings.Split(stripANSI(app.View()), "\n")
 	top, bottom := popupLinesIdx(lines)
-	if top < 0 || bottom <= top {
+	if top < 0 || bottom <= top+2 {
 		t.Fatalf("未找到完整的弹窗盒: top=%d bottom=%d", top, bottom)
 	}
 	want := lineCol(lines[top], "┏")
+	if want <= 2 {
+		t.Fatalf("盒左边框应在内容区内(列 > 2),实际第 %d 列", want)
+	}
 	for i := top; i <= bottom; i++ {
-		c := lineCol(lines[i], "┏")
-		if c < 0 {
-			c = lineCol(lines[i], "┃")
+		mark := "┃"
+		if i == top {
+			mark = "┏"
+		} else if i == bottom {
+			mark = "┗"
 		}
-		if c < 0 {
-			c = lineCol(lines[i], "┗")
+		bi := strings.Index(lines[i], mark) // 字节位置(边框字符占 3 字节,不能拿显示列当下标)
+		if bi <= 0 {
+			t.Fatalf("第 %d 行找不到盒左边框 %q: %q", i, mark, lines[i])
 		}
-		if c != want || want < 1 || lines[i][want-1] != ' ' {
-			t.Fatalf("第 %d 行盒左边框在第 %d 列(应为 %d,且左侧留空格): %q", i, c, want, lines[i])
+		if c := displayWidth(lines[i][:bi]); c != want {
+			t.Fatalf("第 %d 行盒左边框在第 %d 列(应为 %d): %q", i, c, want, lines[i])
+		}
+		if lines[i][bi-1] != ' ' {
+			t.Fatalf("第 %d 行盒左边框紧邻左侧应是空格: %q", i, lines[i])
 		}
 	}
 }
