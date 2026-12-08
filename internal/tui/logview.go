@@ -873,7 +873,8 @@ func (a *App) markListOverlay(cw int) string {
 		}
 	}
 	if len(rows) == 0 {
-		body = []string{"  （无标记，m 添加）"}
+		// 空态键帽取自键位表(keymap-registry),与标题同源
+		body = []string{"  （无标记，" + keycapOf(CtxMarkList, "m") + " 添加）"}
 	}
 	// 标题键帽取自键位表(keymap-registry),与帮助同源
 	title := " 标记(" + keycapOf(CtxMarkList, "esc") + " 关闭，" + keycapOf(CtxMarkList, "m") +

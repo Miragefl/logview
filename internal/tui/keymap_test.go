@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Miragefl/logview/internal/model"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -209,5 +210,78 @@ func TestInlineKeycapTextUnchanged(t *testing.T) {
 	app3.ctxN = 2
 	if f := stripANSI(app3.renderFooter()); !strings.Contains(f, "混入 ×2(Esc/-- 关闭)") {
 		t.Errorf("混入徽章变了:\n%s", f)
+	}
+}
+
+// stackFoldFixture 造一个可折叠的 Java 堆栈组:组首 + 3 帧行 + 1 普通行,
+// 过滤后组首与帧行留存并检出 1 个堆栈组(与 ctxview_test 的混入回归同款夹具)。
+func stackFoldFixture(t *testing.T) *App {
+	t.Helper()
+	app := newTestApp()
+	app.buffer.Clear()
+	app.levelCounts = map[string]int{}
+	app.filteredView = nil
+	app.stGroups = nil
+	for _, txt := range []string{
+		"java.lang.RuntimeException: com.foo boom", // 组首(含 Exception,自身不折叠)
+		"\tat com.foo.Bar.run(Bar.java:10)",
+		"\tat com.foo.Baz.call(Baz.java:20)",
+		"\tat com.foo.Qux.work(Qux.java:30)",
+		"INFO all done, nothing here",
+	} {
+		app.processLine(model.RawLine{Text: txt, Source: "st.log"})
+	}
+	app.searchInput = "com.foo" // 过滤留组首+3 帧行
+	app.recomputeView()
+	if len(app.filteredView) != 4 || len(app.stGroups) != 1 {
+		t.Fatalf("前置:过滤视图应 4 行且检出 1 个堆栈组, view=%d groups=%d",
+			len(app.filteredView), len(app.stGroups))
+	}
+	return app
+}
+
+// TestFoldHintKeycapUnchanged 折叠占位行的键帽提示钉住现状:改走表之后不许变样。
+// 展开后折叠占位整段消失、帧行逐行显示(foldedGroup 对已展开组返回 nil),
+// 所以"收起"提示在现有渲染下不可达,这里只钉"展开"键帽与展开行为。
+func TestFoldHintKeycapUnchanged(t *testing.T) {
+	app := stackFoldFixture(t)
+	app.cursor = 2 // 组内帧行 → 组折叠渲染
+	if v := stripANSI(app.View()); !strings.Contains(v, "[C-e展开]") {
+		t.Errorf("折叠占位应含 [C-e展开]:\n%s", v)
+	}
+	app.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	v := stripANSI(app.View())
+	if strings.Contains(v, "(折叠 ") || strings.Contains(v, "C-e展开") {
+		t.Errorf("展开后折叠占位应消失:\n%s", v)
+	}
+	for _, want := range []string{"Bar.run", "Baz.call", "Qux.work"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("展开后帧行 %q 应逐行可见", want)
+		}
+	}
+}
+
+// TestCtxMixedVKeycapUnchanged 混入态按 v 的提示钉住现状:--/++ 是连按序列字面量。
+func TestCtxMixedVKeycapUnchanged(t *testing.T) {
+	app := newTestApp()
+	applySearch(app) // 没有生效的搜索词时 + 不会进入混入输入态
+	pressKey(app, '+')
+	pressKey(app, '3')
+	app.Update(tea.KeyMsg{Type: tea.KeyEnter}) // 混入生效(Enter 是独立 KeyType)
+	if len(app.ctxLines) == 0 {
+		t.Fatal("前置:混入应已生效")
+	}
+	pressKey(app, 'v')
+	if app.yankMsg != "混入态不可视选择(--/++ 或 Esc 退出后再用)" {
+		t.Errorf("混入态 v 提示变了: %q", app.yankMsg)
+	}
+}
+
+// TestMarkListEmptyKeycapUnchanged 标记列表空态行钉住现状:改走表之后不许变样。
+func TestMarkListEmptyKeycapUnchanged(t *testing.T) {
+	app := newTestApp()
+	app.markListOpen = true
+	if v := stripANSI(app.View()); !strings.Contains(v, "（无标记，m 添加）") {
+		t.Errorf("标记列表空态应含 （无标记，m 添加）:\n%s", v)
 	}
 }

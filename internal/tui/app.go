@@ -1843,7 +1843,8 @@ func (a *App) handleNormalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		a.openSearch()
 	case "v", "V":
 		if len(a.ctxLines) > 0 {
-			a.yankMsg = "混入态不可视选择(--/++ 或 Esc 退出后再用)"
+			// 键帽取自键位表(keymap-registry);--/++ 是连按序列字面量,不是单键键帽
+			a.yankMsg = "混入态不可视选择(--/++ 或 " + keycapOf(CtxMain, "esc") + " 退出后再用)"
 			return a, nil
 		}
 		a.beginVisual(msg.String() == "v")
