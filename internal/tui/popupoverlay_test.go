@@ -331,10 +331,10 @@ func TestEncConfirmSingleLine(t *testing.T) {
 	app.encPendingBytes = 1 << 20
 	lines := strings.Split(stripANSI(app.View()), "\n")
 	top, bottom := popupLinesIdx(lines)
-	if top < 0 || bottom-top != 4 { // 顶边框 / 标题 / 分隔线 / 正文 1 行 / 底边框
-		t.Fatalf("编码确认正文应只有 1 行(盒高 5),实际盒高 %d:\n%s", bottom-top+1, stripANSI(app.View()))
+	if top < 0 || bottom-top != 5 { // 顶边框 / 标题 / 分隔线 / 空行 / 正文 1 行 / 底边框 → 盒高 6
+		t.Fatalf("编码确认正文应只有 1 行(盒高 6),实际盒高 %d:\n%s", bottom-top+1, stripANSI(app.View()))
 	}
-	if body := boxInterior(lines[top+3]); !strings.Contains(body, "继续?") || strings.Contains(body, "y 继续") {
+	if body := boxInterior(lines[top+4]); !strings.Contains(body, "继续?") || strings.Contains(body, "y 继续") {
 		t.Fatalf("正文应一行写完且不含 y/n 提示,实际 %q", body)
 	}
 }
