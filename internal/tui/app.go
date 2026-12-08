@@ -547,8 +547,8 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// 置于全局 ctrl+c 判断之前——非选择器界面按 ctrl+c 走 shutdown,标志保持
 		// false 即"已处理")
 		a.keyUnhandled = false
-		// tui-picker-unify:picker 态 C-c 放行进 picker(K8s 直达 ctx 层,fview 面板
-		// 同款"面板内消费");picker 外 ctrl+c 退出终端惯例不变
+		// tui-picker-unify:picker 态 C-c 放行进 picker(K8s 页直达/清词,非 K8s 页
+		// 关闭选择器不退出程序);picker 外 ctrl+c 退出终端惯例不变
 		if msg.String() == "ctrl+c" && !a.sourcePickerMode {
 			return a, a.shutdown()
 		}

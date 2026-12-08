@@ -124,9 +124,9 @@ func (a *App) renderFooter() string {
 	status := joinHelpItems(a.statusItems())
 	if !a.showKeyHints {
 		if status == "" {
-			return HelpStyle.Render(" \\显示快捷键")
+			return HelpStyle.Render(" " + keycapOf(CtxMain, "\\") + "显示快捷键")
 		}
-		return status + "  " + HelpStyle.Render("\\显示快捷键")
+		return status + "  " + HelpStyle.Render(keycapOf(CtxMain, "\\")+"显示快捷键")
 	}
 	hints := fitHelpItems(a.shortcutItems(), a.width)
 	if hints == "" {

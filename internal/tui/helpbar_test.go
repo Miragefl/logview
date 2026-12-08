@@ -64,22 +64,24 @@ func TestPickerFooterPerLayer(t *testing.T) {
 		setup func(*App)
 		want  []helpItem
 	}{
+		// 全部选择器层核心键顺序统一:Enter → Tab → 移动 → 该层特有键 → Esc
+		// (fitHelpItems 从第一个放不下的项起截断,最重要的键必须排在前面)。
 		{"本地", func(a *App) { a.sourceTab = 1 },
-			[]helpItem{{"Enter", "打开"}, {"C-j/C-k", "移动"}, {"Backspace", "删词/上级"}, {"C-h", "上级"}, {"Tab", "切换类别"}, {"Esc", "清词/关闭"}}},
+			[]helpItem{{"Enter", "打开"}, {"Tab", "切换类别"}, {"C-j/C-k", "移动"}, {"Backspace", "删词/上级"}, {"C-h", "上级"}, {"Esc", "清词/关闭"}}},
 		{"SSH 主机", func(a *App) { a.sourceTab = 2 },
-			[]helpItem{{"Enter", "连接"}, {"C-j/C-k", "移动"}, {"C-a", "新增主机"}, {"C-d", "删除"}, {"Tab", "切换类别"}, {"Esc", "清词/关闭"}}},
+			[]helpItem{{"Enter", "连接"}, {"Tab", "切换类别"}, {"C-j/C-k", "移动"}, {"C-a", "新增主机"}, {"C-d", "删除"}, {"Esc", "清词/关闭"}}},
 		{"SSH 新增", func(a *App) { a.sourceTab = 2; a.pickerSSHInputMode = true },
-			[]helpItem{{"Enter", "保存"}, {"Esc", "取消"}, {"Tab", "切换类别"}}},
+			[]helpItem{{"Enter", "保存"}, {"Tab", "切换类别"}, {"C-j/C-k", "移动候选高亮"}, {"Esc", "取消"}}},
 		{"FRP 选类型", func(a *App) { a.sourceTab = 3; a.pickerFRPLevel = 1; a.pickerFRPStep = 0 },
-			[]helpItem{{"↑/↓", "选类型"}, {"Enter", "下一步"}, {"Esc", "回退一步"}, {"Tab", "切换类别"}}},
+			[]helpItem{{"Enter", "下一步"}, {"Tab", "切换类别"}, {"↑/↓", "选类型"}, {"Esc", "回退一步"}}},
 		{"FRP 填表单", func(a *App) { a.sourceTab = 3; a.pickerFRPLevel = 1; a.pickerFRPStep = 1 },
-			[]helpItem{{"Enter", "下一步/提交"}, {"C-u", "清空"}, {"Esc", "回退一步"}, {"Tab", "切换类别"}}},
+			[]helpItem{{"Enter", "下一步/提交"}, {"Tab", "切换类别"}, {"C-u", "清空"}, {"Esc", "回退一步"}}},
 		{"FRP 列表", func(a *App) { a.sourceTab = 3 },
-			[]helpItem{{"Enter", "连接"}, {"C-j/C-k", "移动"}, {"C-a", "新增"}, {"C-e", "编辑"}, {"C-d", "删除"}, {"Tab", "切换类别"}, {"Esc", "关闭"}}},
+			[]helpItem{{"Enter", "连接"}, {"Tab", "切换类别"}, {"C-j/C-k", "移动"}, {"C-a", "新增"}, {"C-e", "编辑"}, {"C-d", "删除"}, {"Esc", "关闭"}}},
 		{"K8s ctx", func(a *App) { a.sourceTab = 0 },
-			[]helpItem{{"Enter", "切换"}, {"C-j/C-k", "移动"}, {"C-n", "到命名空间层"}, {"Tab", "切换类别"}, {"Esc", "清词/关闭"}}},
+			[]helpItem{{"Enter", "切换"}, {"Tab", "切换类别"}, {"C-j/C-k", "移动"}, {"C-n", "到命名空间层"}, {"Esc", "清词/关闭"}}},
 		{"K8s 资源", func(a *App) { a.sourceTab = 0; a.pickerK8sLevel = 2 },
-			[]helpItem{{"Enter", "打开"}, {"Space", "勾选"}, {"C-j/C-k", "移动"}, {"C-c/C-n", "跳到 ctx/ns 层"}, {"Tab", "切换类别"}, {"Esc", "返回"}}},
+			[]helpItem{{"Enter", "打开"}, {"Tab", "切换类别"}, {"C-j/C-k", "移动"}, {"Space", "勾选"}, {"C-c/C-n", "跳到 ctx/ns 层"}, {"Esc", "返回"}}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -88,6 +90,49 @@ func TestPickerFooterPerLayer(t *testing.T) {
 			c.setup(app)
 			if got := app.shortcutItems(); !reflect.DeepEqual(got, c.want) {
 				t.Fatalf("%s 提示条 = %+v, want %+v", c.name, got, c.want)
+			}
+		})
+	}
+}
+
+// I1 回归钉死:80 列终端下每个选择器层的提示条必须同时含 Enter / Tab / 移动 /
+// Esc 项(fitHelpItems 从第一个放不下的项起截断,这四项是切换日志源的最低需求;
+// 回归前五层 80 列下 Tab 切换类别被截掉)。窄屏被截的应是 C-h 上级、C-c/C-n
+// 跳到 ctx/ns 层这类进阶键(宽屏仍可见)。FRP 填表单步不渲染候选列表、无移动键
+// (up/down/C-j/C-k 均不生效,表里也无登记),该层验收为 Enter/Tab/Esc 三项。
+func TestPickerFooter80FitsCoreKeys(t *testing.T) {
+	cases := []struct {
+		ctx    Ctx
+		moveKw string // 移动项键帽;空串 = 该层无移动键
+	}{
+		{CtxPickLocal, "C-j/C-k"},
+		{CtxPickSSHHost, "C-j/C-k"},
+		{CtxPickSSHInput, "C-j/C-k"},
+		{CtxPickSSHDir, "C-j/C-k"},
+		{CtxPickK8sCtx, "C-j/C-k"},
+		{CtxPickK8sNS, "C-j/C-k"},
+		{CtxPickK8sRes, "C-j/C-k"},
+		{CtxPickFRPList, "C-j/C-k"},
+		{CtxPickFRPType, "↑/↓"},
+		{CtxPickFRPForm, ""},
+		{CtxPickFRPDir, "C-j/C-k"},
+	}
+	for _, c := range cases {
+		t.Run(c.ctx.String(), func(t *testing.T) {
+			app := ctxFixture(t, c.ctx)
+			app.width = 80
+			lines := strings.Split(stripANSI(app.renderFooter()), "\n")
+			last := lines[len(lines)-1]
+			for _, kw := range []string{"Enter", "Tab", "Esc"} {
+				if !strings.Contains(last, kw) {
+					t.Errorf("80 列提示条应含 %q:\n%s", kw, last)
+				}
+			}
+			if c.moveKw != "" && !strings.Contains(last, c.moveKw) {
+				t.Errorf("80 列提示条应含移动项 %q:\n%s", c.moveKw, last)
+			}
+			if w := displayWidth(last); w > 80 {
+				t.Errorf("80 列提示条宽 %d,应 ≤ 80:\n%s", w, last)
 			}
 		})
 	}
