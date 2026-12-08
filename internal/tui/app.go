@@ -238,6 +238,12 @@ type App struct {
 
 	sourceColorIdx map[string]int
 
+	// 来源列宽采样(tui-tidy 表头对齐):srcWSeen 记会话内见过的来源→「[标签]」显示宽
+	// (去重,ingestLine 热路径命中即返回 O(1)),maxSrcW 为其中的最大值;
+	// 随 resetViewState 换源清零,渲染侧经 colWidth/sourceColW 取 clamp 后的列宽
+	maxSrcW  int
+	srcWSeen map[string]int
+
 	rulesPath string
 
 	bookmarks   map[uint64]bool
@@ -297,6 +303,7 @@ func NewApp(src stream.LogStream, parsers *parser.AutoDetect, bufSize int, hides
 		currentScope:   src.Scope(),
 		encStore:       encoding.NewStore(encoding.DefaultStorePath()),
 		sourceColorIdx: make(map[string]int),
+		srcWSeen:       make(map[string]int),
 		bookmarks:      make(map[uint64]bool),
 		availableTabs:  availableSourceTabs(),
 	}
@@ -365,6 +372,25 @@ func (a *App) openSourcePickerInit() tea.Cmd {
 	return base
 }
 
+// programSource 程序自身写入行的 Source(切换提示等);不参与来源列宽采样。
+const programSource = "logview"
+
+// noteSourceWidth 采样一行来源标签的「[标签]」显示宽,维护会话内最大值;
+// 空来源与程序行不计;已知来源 map 命中即返回(ingestLine 热路径去重,O(1))。
+func (a *App) noteSourceWidth(src string) {
+	if src == "" || src == programSource {
+		return
+	}
+	if _, ok := a.srcWSeen[src]; ok {
+		return
+	}
+	w := displayWidth("[" + src + "]")
+	a.srcWSeen[src] = w
+	if w > a.maxSrcW {
+		a.maxSrcW = w
+	}
+}
+
 // ReplaceStream 热切换日志源：停旧流、起新流、清屏重置全部视图状态。
 // 返回 waitForStream cmd（新流的监听必须重新启动）。
 func (a *App) ReplaceStream(src stream.LogStream) tea.Cmd {
@@ -397,7 +423,7 @@ func (a *App) ReplaceStream(src stream.LogStream) tea.Cmd {
 	}
 	a.streamCh = ch
 	// 切换提示行（非错误，便于确认新源）
-	a.processLine(model.RawLine{Text: fmt.Sprintf("-- 已切换到 %s --", src.Label()), Source: "logview"})
+	a.processLine(model.RawLine{Text: fmt.Sprintf("-- 已切换到 %s --", src.Label()), Source: programSource})
 	a.yankMsg = ""
 	return waitForStream(ch)
 }
@@ -414,6 +440,9 @@ func (a *App) resetViewState() {
 	a.expanded = make(map[int]bool)
 	a.levelCounts = make(map[string]int)
 	a.statsDirty = false // 清空后流式从头精确
+	// 来源列宽采样随源重置(旧源标签宽对新源无意义)
+	a.maxSrcW = 0
+	a.srcWSeen = make(map[string]int)
 	a.bookmarks = make(map[uint64]bool)
 	a.bookmarkSeq = nil
 	a.cursor = 0
@@ -953,9 +982,10 @@ func (a *App) processLine(raw model.RawLine) {
 	a.ingestLine(raw, pl)
 }
 
-// ingestLine 行入库收尾(单行与小批路径的公共段):兜底构造、统计、淘汰标记、
-// 视图追加与 SSH 认证失败探测;大批路径(processBatch 并行段)Parse 完成后逐行调用。
+// ingestLine 行入库收尾(单行与小批路径的公共段):来源列宽采样、兜底构造、统计、
+// 淘汰标记、视图追加与 SSH 认证失败探测;大批路径(processBatch 并行段)Parse 完成后逐行调用。
 func (a *App) ingestLine(raw model.RawLine, pl *model.ParsedLine) {
+	a.noteSourceWidth(raw.Source) // 来源列宽采样(map 命中即返回,热路径 O(1))
 	if pl == nil {
 		// 兜底行:Message span 覆盖整个 base(=Raw.Text),零额外驻留;
 		// "未解析行"以 Message()==Raw.Text 标识(reparsePending 据此回灌重解析)

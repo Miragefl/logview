@@ -383,7 +383,8 @@ var headerLabels = map[model.Field]string{
 	model.FieldMessage: "消息",
 }
 
-// renderHeaderLine 渲染表头行：跟随字段可见性，列宽与数据列严格对齐。
+// renderHeaderLine 渲染表头行：跟随字段可见性，列宽与数据列严格对齐
+// （来源列经 a.colWidth 取会话内动态宽，与数据行 sourceLabel 补齐宽度一致）。
 func (a *App) renderHeaderLine() string {
 	var parts []string
 	for _, f := range model.AllFields {
@@ -395,7 +396,7 @@ func (a *App) renderHeaderLine() string {
 			label = string(f)
 		}
 		styled := DetailDimStyle.Render(label)
-		w := columnWidths[f]
+		w := a.colWidth(f)
 		if f == model.FieldLevel {
 			w = 5
 		}
@@ -461,7 +462,7 @@ func (a *App) renderLineText(line *model.ParsedLine, lineIdx int) string {
 			continue
 		}
 		val := line.Get(f)
-		cw := columnWidths[f]
+		cw := a.colWidth(f)
 		if val == "" {
 			if cw > 0 {
 				parts = append(parts, strings.Repeat(" ", cw)) // 空字段占位，保持列对齐
@@ -480,7 +481,8 @@ func (a *App) renderLineText(line *model.ParsedLine, lineIdx int) string {
 			if idx, ok := a.sourceColorIdx[val]; ok {
 				srcStyle = lipgloss.NewStyle().Foreground(SourceColors[idx%len(SourceColors)])
 			}
-			styled = srcStyle.Render(fmt.Sprintf("[%s]", val))
+			// 来源列已在 sourceLabel 内截断+补齐到列宽,这里只套前景色
+			styled = srcStyle.Render(a.sourceLabel(val))
 		case model.FieldTime:
 			styled = TimeStyle.Render(fitFieldVal(f, val))
 		case model.FieldTraceID:
@@ -502,7 +504,7 @@ func (a *App) renderLineText(line *model.ParsedLine, lineIdx int) string {
 		default:
 			styled = fitFieldVal(f, val)
 		}
-		if cw > 0 && f != model.FieldLevel {
+		if cw > 0 && f != model.FieldLevel && f != model.FieldSource {
 			styled = padDisplayWidth(styled, cw)
 		}
 		// tui-word-field:光标行字段域栏位逆视频高亮(与 message 光标块同视觉族)
@@ -528,7 +530,7 @@ func (a *App) renderLineTextWithBg(line *model.ParsedLine, bg lipgloss.Color, fg
 			continue
 		}
 		val := line.Get(f)
-		cw := columnWidths[f]
+		cw := a.colWidth(f)
 		if val == "" {
 			if cw > 0 {
 				parts = append(parts, lipgloss.NewStyle().Background(bg).Render(strings.Repeat(" ", cw)))
@@ -544,7 +546,8 @@ func (a *App) renderLineTextWithBg(line *model.ParsedLine, bg lipgloss.Color, fg
 			// 选中行保留级别徽章原色，徽章即定位锚点
 			styled = LevelStyle(val).Render(padLevel(val))
 		case model.FieldSource:
-			styled = SourceStyle.Background(bg).Foreground(fg).Render(fmt.Sprintf("[%s]", val))
+			// 来源列已在 sourceLabel 内截断+补齐到列宽,这里只套背景+前景
+			styled = SourceStyle.Background(bg).Foreground(fg).Render(a.sourceLabel(val))
 		case model.FieldTime:
 			styled = TimeStyle.Background(bg).Foreground(fg).Render(fitFieldVal(f, val))
 		case model.FieldTraceID:
@@ -565,7 +568,7 @@ func (a *App) renderLineTextWithBg(line *model.ParsedLine, bg lipgloss.Color, fg
 			}
 			styled = lipgloss.NewStyle().Background(bg).Foreground(fg).Render(fitFieldVal(f, val))
 		}
-		if cw > 0 && f != model.FieldLevel {
+		if cw > 0 && f != model.FieldLevel && f != model.FieldSource {
 			styled = padDisplayWidth(styled, cw)
 		}
 		// tui-word-field:光标行字段域栏位逆视频高亮(renderLineText 同款)
@@ -735,6 +738,33 @@ var columnWidths = map[model.Field]int{
 	model.FieldThread:  10,
 	model.FieldTraceID: 12,
 	model.FieldLogger:  20,
+}
+
+// sourceColW 来源列动态宽度:会话内见过的最大来源标签显示宽,clamp 到 [4,24]
+// (下限 4 保住表头"来源"标签,上限 24 防超长 pod 名挤占消息区)。
+func (a *App) sourceColW() int {
+	return max(4, min(24, a.maxSrcW))
+}
+
+// colWidth 各字段列宽:来源列显式配置优先,未配置走会话内动态宽度;其余字段固定列宽。
+func (a *App) colWidth(f model.Field) int {
+	if f == model.FieldSource {
+		if w := columnWidths[f]; w > 0 {
+			return w
+		}
+		return a.sourceColW()
+	}
+	return columnWidths[f]
+}
+
+// sourceLabel 来源栏位纯文本:「[标签]」——标签显示宽超列宽-2 时截断标签本体加 …,
+// 再补齐到列宽。样式由渲染函数各自套;已补齐到列宽,调用方无须再 pad。
+func (a *App) sourceLabel(val string) string {
+	w := a.colWidth(model.FieldSource)
+	if displayWidth(val) > w-2 {
+		val = runewidth.Truncate(val, w-2, "…")
+	}
+	return padDisplayWidth("["+val+"]", w)
 }
 
 // SetColumnWidths 从 rules.yaml fields[].width 覆盖字段列宽。
