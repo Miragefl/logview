@@ -390,3 +390,43 @@ func TestPopupWidth(t *testing.T) {
 		t.Fatalf("下限保护:got %d, want 16", got)
 	}
 }
+
+// 帮助弹窗高度受控:三种尺寸下盒都不溢出日志区(底边框完整);双栏时最后一个分组"其他"仍在,
+// 单栏装不下时给出提示;标题行后紧跟分组标题(紧凑 chrome)。
+func TestHelpPopupFitsHeight(t *testing.T) {
+	// wantAll: 7 个分组须完整可见;wantHint: 装不下时须有提示。100 列是双栏临界点(≥100 即双栏)
+	// 首用例 h=42(vl=38、预算=34)而非 40:vla=36 时均衡双栏右栏 34 行物理放不下(裁定记录)
+	for _, c := range []struct {
+		w, h              int
+		wantAll, wantHint bool
+	}{{160, 42, true, false}, {80, 40, false, true}, {100, 24, false, true}} {
+		app := newTestApp()
+		app.width, app.height = c.w, c.h
+		app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+		lines := strings.Split(stripANSI(app.View()), "\n")
+		top, bottom := popupLinesIdx(lines)
+		vl := app.visibleLines()
+		if top < 0 || bottom < top || bottom-top+1 > vl {
+			t.Fatalf("%dx%d: 帮助弹窗高 %d 超过日志区 %d(底边框被截)", c.w, c.h, bottom-top+1, vl)
+		}
+		if !strings.HasPrefix(strings.TrimSpace(boxInterior(lines[top+1])), "快捷键") {
+			t.Fatalf("%dx%d: 帮助弹窗首行应为标题", c.w, c.h)
+		}
+		sep := strings.TrimSpace(boxInterior(lines[top+2]))
+		if strings.Trim(sep, "─") != "" {
+			t.Fatalf("%dx%d: 标题下应为通栏分隔线,实际 %q", c.w, c.h, sep)
+		}
+		in3 := strings.TrimSpace(boxInterior(lines[top+3]))
+		// 双栏时同行右半是右栏首组标题(JoinHorizontal 同行拼接),故按前缀钉住左栏首组
+		if !strings.HasPrefix(in3, "导航") {
+			t.Fatalf("%dx%d: 分隔线下应直接是分组标题\"导航\",实际 %q", c.w, c.h, in3)
+		}
+		view := stripANSI(app.View())
+		if c.wantAll && (!strings.Contains(view, "其他") || strings.Contains(view, "放大终端")) {
+			t.Fatalf("%dx%d: 应完整显示 7 个分组且无截断提示", c.w, c.h)
+		}
+		if c.wantHint && !strings.Contains(view, "放大终端查看更多") {
+			t.Fatalf("%dx%d: 装不下时应有提示", c.w, c.h)
+		}
+	}
+}

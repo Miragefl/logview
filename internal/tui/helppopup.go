@@ -86,89 +86,99 @@ func helpSections() []helpSection {
 	}
 }
 
-// sectionHeight 一个分组渲染后的行数（标题 + 条目 + 空行）。
+// sectionHeight 一个分组渲染后的行数（标题 + 条目；分组间不留空行，标题行即分隔）。
 func sectionHeight(sec helpSection) int {
-	return 1 + len(sec.items) + 1
+	return 1 + len(sec.items)
 }
 
+// renderHelpSection 渲染单个分组（标题 + 条目，末尾不带空行）。
 func renderHelpSection(sec helpSection) string {
 	var b strings.Builder
 	b.WriteString(DetailLabelStyle.Render(sec.title) + "\n")
 	for _, it := range sec.items {
 		b.WriteString(fmt.Sprintf("  %s %s\n", HelpKeyStyle.Render(it.key), HelpStyle.Render(it.desc)))
 	}
-	b.WriteString("\n")
 	return b.String()
 }
 
-// buildHelpPopup 宽终端（≥100 列）双栏减半高度；高度不足时按分组边界截断并提示。
+// helpSplitIndex 双栏切分点（左栏组数，≥1 且 <len）：遍历 k，取 max(前 k 组高, 总高-前 k 组高)
+// 最小者，并列取靠前——两栏高度差最小的分组边界。
+func helpSplitIndex(secs []helpSection) int {
+	total := 0
+	for _, sec := range secs {
+		total += sectionHeight(sec)
+	}
+	best, bestMax := 1, -1
+	acc := 0
+	for k := 1; k < len(secs); k++ {
+		acc += sectionHeight(secs[k-1])
+		if m := max(acc, total-acc); bestMax < 0 || m < bestMax {
+			best, bestMax = k, m
+		}
+	}
+	return best
+}
+
+// renderHelpColumn 按预算累加分组（组为单位，保持分组完整），返回（内容, 是否被截断）。
+// 全部装下 → (内容, false)；装不下时停在其一组前并追加提示行——提示行本身也放不下
+// （acc+1 > budget）时从末尾丢组直到放得下（至少保留首组）。
+func renderHelpColumn(secs []helpSection, budget int) (string, bool) {
+	n, acc := 0, 0 // n = 完整放入的组数，acc = 其高度和
+	for n < len(secs) {
+		h := sectionHeight(secs[n])
+		if acc+h > budget {
+			break
+		}
+		acc += h
+		n++
+	}
+	if n == len(secs) {
+		var b strings.Builder
+		for _, sec := range secs {
+			b.WriteString(renderHelpSection(sec))
+		}
+		return b.String(), false
+	}
+	// 提示行放不下时从末尾丢组（至少保留首组）
+	for n > 1 && acc+1 > budget {
+		n--
+		acc -= sectionHeight(secs[n])
+	}
+	var b strings.Builder
+	for i := 0; i < n; i++ {
+		b.WriteString(renderHelpSection(secs[i]))
+	}
+	b.WriteString(keycapHint(" 放大终端查看更多") + "\n")
+	return b.String(), true
+}
+
+// buildHelpPopup 宽终端（≥100 列）双栏均衡切分；高度按预算（vl-4：标题 + 分隔线 + 上下边框）
+// 控制，装不下时按分组边界截断并提示。
 func (a *App) buildHelpPopup(vl int) []string {
 	sections := helpSections()
 
-	var columns []string
+	budget := vl - 4
+	if budget < 6 {
+		budget = 6
+	}
+
+	var body string
+	var boxW int
 	if a.width >= 100 {
-		// 按累计高度均分到两栏，保持分组完整
-		total := 0
-		for _, sec := range sections {
-			total += sectionHeight(sec)
-		}
-		left, right := strings.Builder{}, strings.Builder{}
-		acc := 0
-		for _, sec := range sections {
-			if acc < total/2 {
-				left.WriteString(renderHelpSection(sec))
-				acc += sectionHeight(sec)
-			} else {
-				right.WriteString(renderHelpSection(sec))
-			}
-		}
-		columns = []string{left.String(), right.String()}
+		// 双栏：均衡切分点，左右栏各按预算渲染；宽度 = 两栏内容 + 中缝 2 列
+		k := helpSplitIndex(sections)
+		left, _ := renderHelpColumn(sections[:k], budget)
+		right, _ := renderHelpColumn(sections[k:], budget)
+		boxW = a.popupWidth(popupContentMax(left)+2+popupContentMax(right), 52)
+		body = lipgloss.JoinHorizontal(lipgloss.Top,
+			strings.TrimRight(left, "\n"), "  ", strings.TrimRight(right, "\n")) + "\n"
 	} else {
-		var single strings.Builder
-		for _, sec := range sections {
-			single.WriteString(renderHelpSection(sec))
-		}
-		columns = []string{single.String()}
+		// 单栏：全部分组按预算渲染，装不下时提示
+		single, _ := renderHelpColumn(sections, budget)
+		boxW = a.popupWidth(popupContentMax(single), 52)
+		body = single
 	}
 
-	maxRows := vl - 4 // 边框(2) + hint(1) + 余量(1)
-	if maxRows < 5 {
-		maxRows = 5
-	}
-
-	// 高度不足时按分组边界截断（单栏模式）
-	if len(columns) == 1 {
-		var b strings.Builder
-		acc := 0
-		for _, sec := range sections {
-			h := sectionHeight(sec)
-			if acc+h > maxRows {
-				break
-			}
-			b.WriteString(renderHelpSection(sec))
-			acc += h
-		}
-		if acc == 0 {
-			b.WriteString(renderHelpSection(sections[0]))
-			acc = sectionHeight(sections[0])
-		}
-		if acc+2 > maxRows {
-			b.WriteString(keycapHint(" 放大终端查看更多") + "\n")
-		}
-		columns[0] = b.String()
-	}
-
-	content := columns[0]
-	if len(columns) == 2 {
-		c1 := strings.TrimRight(columns[0], "\n")
-		c2 := strings.TrimRight(columns[1], "\n")
-		content = lipgloss.JoinHorizontal(lipgloss.Top, c1, "  ", c2) + "\n"
-	}
-
-	boxW := min(52, a.width-4)
-	if len(columns) == 2 {
-		boxW = min(104, a.width-4)
-	}
-	box := PopupBoxStyle.Width(boxW).Render(content)
+	box := renderPopupBox(popupChromeCompact("快捷键", boxW)+body, boxW)
 	return a.overlayToVL(box, vl, true)
 }
