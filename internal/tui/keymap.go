@@ -287,6 +287,9 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"esc"}, Desc: "清词/关闭", Tier: TierCore},
 		{Keys: []string{"q"}, Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
+		// space 刻意无动作(F1 修复后空格将进入过滤框,届时本条与 KeySpace 分支的
+		// 标记一并删除;闭合扫描据此对 F1 修复双向取证)
+		{Keys: []string{"space"}, Desc: "空格尚未进入过滤框", Action: "noop", Tier: TierHidden},
 		// Backspace 已由核心"删词/上级"占用,编辑条目不再重复登记
 		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
@@ -299,6 +302,8 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"esc"}, Desc: "清词/关闭", Tier: TierCore},
 		{Keys: []string{"q"}, Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
+		// space 刻意无动作(F1 修复后空格将进入过滤框,届时一并删除;同 CtxPickLocal 注)
+		{Keys: []string{"space"}, Desc: "空格尚未进入过滤框", Action: "noop", Tier: TierHidden},
 		// C-a 已由核心"新增主机"占用,编辑条目不再重复登记
 		{Keys: []string{"left", "right", "ctrl+e", "ctrl+u", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
@@ -310,6 +315,8 @@ var keymap = map[Ctx][]Binding{
 		// 表单态下方仍渲染主机候选列表,移动键生效(附录出入:设计稿 A.6 未列,登记为隐藏)
 		{Keys: []string{"ctrl+j", "ctrl+k", "down", "up"}, Show: "C-j/C-k", Desc: "移动主机候选", Tier: TierHidden},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
+		// space 刻意无动作(F1 修复后空格将进入输入框,届时一并删除;同 CtxPickLocal 注)
+		{Keys: []string{"space"}, Desc: "空格尚未进入输入框", Action: "noop", Tier: TierHidden},
 		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
 	CtxPickSSHDir: {
@@ -322,6 +329,8 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"esc"}, Desc: "返回主机列表", Tier: TierCore},
 		{Keys: []string{"q"}, Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
+		// space 刻意无动作(F1 修复后空格将进入过滤框,届时一并删除;同 CtxPickLocal 注)
+		{Keys: []string{"space"}, Desc: "空格尚未进入过滤框", Action: "noop", Tier: TierHidden},
 		// Backspace 已由核心"删词/上级"占用,编辑条目不再重复登记
 		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
@@ -335,6 +344,8 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"ctrl+c"}, Desc: "清词", Tier: TierHidden},
 		{Keys: []string{"q"}, Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
+		// space 刻意无动作(F1 修复后空格将进入过滤框,届时一并删除;同 CtxPickLocal 注)
+		{Keys: []string{"space"}, Desc: "空格尚未进入过滤框", Action: "noop", Tier: TierHidden},
 		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
 	CtxPickK8sNS: {
@@ -345,6 +356,8 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"esc"}, Desc: "返回", Tier: TierCore},
 		{Keys: []string{"q"}, Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
+		// space 刻意无动作(F1 修复后空格将进入过滤框,届时一并删除;同 CtxPickLocal 注)
+		{Keys: []string{"space"}, Desc: "空格尚未进入过滤框", Action: "noop", Tier: TierHidden},
 		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
 	CtxPickK8sRes: {
@@ -368,6 +381,8 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"esc"}, Desc: "关闭", Tier: TierCore},
 		{Keys: []string{"q"}, Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
+		// space 刻意无动作(F1 修复后空格将进入过滤框,届时一并删除;同 CtxPickLocal 注)
+		{Keys: []string{"space"}, Desc: "空格尚未进入过滤框", Action: "noop", Tier: TierHidden},
 		// C-a/C-e/C-d 已由核心占用,编辑条目不再重复登记
 		{Keys: []string{"left", "right", "ctrl+u", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
@@ -378,6 +393,8 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"esc"}, Desc: "回退一步", Tier: TierCore},
 		{Keys: []string{"tab", "shift+tab"}, Show: "Tab", Desc: "切换类别", Tier: TierCore},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
+		// space 刻意无动作(F1 修复后空格将进入输入框,届时一并删除;同 CtxPickLocal 注)
+		{Keys: []string{"space"}, Desc: "空格尚未进入输入框", Action: "noop", Tier: TierHidden},
 		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
 	CtxPickFRPForm: {
@@ -387,6 +404,8 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"esc"}, Desc: "回退一步", Tier: TierCore},
 		{Keys: []string{"tab", "shift+tab"}, Show: "Tab", Desc: "切换类别", Tier: TierCore},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
+		// space 刻意无动作(F1 修复后空格将进入输入框,届时一并删除;同 CtxPickLocal 注)
+		{Keys: []string{"space"}, Desc: "空格尚未进入输入框", Action: "noop", Tier: TierHidden},
 		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
 	CtxPickFRPDir: {
@@ -399,6 +418,8 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"esc"}, Desc: "返回连接列表", Tier: TierCore},
 		{Keys: []string{"q"}, Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
+		// space 刻意无动作(F1 修复后空格将进入过滤框,届时一并删除;同 CtxPickLocal 注)
+		{Keys: []string{"space"}, Desc: "空格尚未进入过滤框", Action: "noop", Tier: TierHidden},
 		// Backspace 已由核心"删词/上级"占用,编辑条目不再重复登记
 		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},

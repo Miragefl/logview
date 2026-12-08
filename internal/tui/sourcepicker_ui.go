@@ -354,11 +354,15 @@ func (a *App) handleSourcePickerKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		a.markUnhandled() // 仅目录浏览层提供 C-h 回上级,其余层不适用(规则2)
 		return a, nil
 	case tea.KeySpace:
-		// K8s 资源层多选
+		// K8s 资源层多选;其余层空格尚未进入过滤框(F1 待行为修复任务),按
+		// 刻意无动作处理:表已登记 noop(见 keymap 各层 space 条目),此处打标
+		// 让闭合扫描对 F1 修复可双向取证——修复删除 noop 与本标记后扫描红→绿。
 		if a.sourceTab == 0 && a.pickerK8sLevel == 2 && a.pickerCursor < len(cands) {
 			v := cands[a.pickerCursor].value
 			a.pickerChecked[v] = !a.pickerChecked[v]
+			return a, nil
 		}
+		a.markUnhandled() // 非资源层不提供空格(规则2:层守卫,F1 修复前刻意无动作)
 		return a, nil
 	case tea.KeyRunes:
 		// 选择器内按 q：关 picker 回主界面（keybind-unify-r2 A1，fview 准绳：
