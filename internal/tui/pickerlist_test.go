@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/Miragefl/logview/internal/frp"
 	"github.com/muesli/termenv"
 )
 
@@ -23,7 +24,7 @@ func TestCandidateListHotSlotAligned(t *testing.T) {
 		{label: "db-master", value: "db-master"},
 		{label: "gateway", value: "gateway"},
 	}
-	got := stripANSI(renderCandidateList(cands, 0, nil, 10, ""))
+	got := stripANSI(renderCandidateList(cands, 0, nil, 10, "", 0))
 	want := strings.Join([]string{
 		slotCur + slotHot + slotNoMark + "prod-web",
 		slotNoCur + slotHot + slotNoMark + "测试机",
@@ -37,7 +38,7 @@ func TestCandidateListHotSlotAligned(t *testing.T) {
 	old := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.ANSI256)
 	defer lipgloss.SetColorProfile(old)
-	raw := renderCandidateList(cands[:1], 0, nil, 10, "")
+	raw := renderCandidateList(cands[:1], 0, nil, 10, "", 0)
 	if !strings.Contains(raw, HotMarkStyle.Render("★")) {
 		t.Fatalf("★ 应经 HotMarkStyle 渲染,got %q", raw)
 	}
@@ -56,5 +57,184 @@ func TestCandidateListMarkHotCoexist(t *testing.T) {
 	}, "\n") + "\n"
 	if got != want {
 		t.Fatalf("★/✓ 共存行语法不符:\n got=%q\nwant=%q", got, want)
+	}
+}
+
+// boxInterior 取行内弹窗左右粗边框之间的内容(非弹窗行返回空串)。
+func boxInterior(line string) string {
+	i, j := strings.Index(line, "┃"), strings.LastIndex(line, "┃")
+	if i < 0 || j <= i {
+		return ""
+	}
+	return line[i+len("┃") : j] // 按字节长度跳过整个左边框字符(┃ 占 3 字节)
+}
+
+// frpTypeCols 收集各行类型词(stcp/tcp)在弹窗内的起始显示列。
+func frpTypeCols(view string) []int {
+	var cols []int
+	for _, l := range strings.Split(view, "\n") {
+		inner := boxInterior(l)
+		i := strings.Index(inner, " stcp")
+		if i < 0 {
+			i = strings.Index(inner, " tcp")
+		}
+		if i < 0 {
+			continue
+		}
+		cols = append(cols, displayWidth(inner[:i+1]))
+	}
+	return cols
+}
+
+func assertTypeCol(t *testing.T, cols []int, want int) {
+	t.Helper()
+	if len(cols) == 0 {
+		t.Fatal("未找到类型列")
+	}
+	for _, c := range cols {
+		if c != want {
+			t.Fatalf("类型列错位: %v,均应为 %d", cols, want)
+		}
+	}
+}
+
+// 三列对齐:别名列按最宽别名("+ 新建连接"=10 列)补齐,类型列各行同列;方括号消失。
+func TestFRPListThreeColumns(t *testing.T) {
+	setupFRPStore(t,
+		frp.Conn{Name: "order-prod", Alias: "生产-订单", Type: frp.TypeSTCP, ServerAddr: "frps.example.com", ServerPort: 7000,
+			ServerName: "order-prod", SecretKey: "k", User: "root"},
+		frp.Conn{Name: "test", Type: frp.TypeTCP, ServerAddr: "1.2.3.4", ServerPort: 7000, RemotePort: 2222},
+		frp.Conn{Name: "log", Alias: "x", Type: frp.TypeTCP, ServerAddr: "frp.internal", ServerPort: 7000, RemotePort: 6001},
+	)
+	app := newTestApp()
+	app.openSourcePicker(3)
+	view := stripANSI(app.View())
+	cols := frpTypeCols(view)
+	if len(cols) != 3 {
+		t.Fatalf("应有三行带类型词,实际 %d:%s", len(cols), view)
+	}
+	assertTypeCol(t, cols, 1+6+10+2) // 弹窗内相对列:含 1 列 padding
+	for _, want := range []string{"生产-订单", "order-prod@frps.example.com", "1.2.3.4:2222", "frp.internal:6001"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("View 应含 %q", want)
+		}
+	}
+	for _, l := range strings.Split(view, "\n") {
+		if in := boxInterior(l); strings.Contains(in, "stcp") || strings.Contains(in, "tcp") {
+			if strings.ContainsAny(in, "[]") {
+				t.Errorf("FRP 行不应再有方括号: %q", in)
+			}
+		}
+	}
+	// 过滤仍同时覆盖别名与参数(拆列不得丢行);"tcp" 是 "stcp" 的子序列会命中多行,故不拿来当单行过滤词
+	for kw, want := range map[string]string{"生产": "order-prod", "1.2.3.4": "test", "6001": "log"} {
+		app.pickerDirFilter = kw
+		if got := app.visiblePickerCandidates(); len(got) != 1 || got[0].value != want {
+			t.Errorf("过滤 %q 应只剩 %s,实际 %+v", kw, want, got)
+		}
+	}
+}
+
+// 别名超上限(26 列)截到 24,类型列不随单个长别名右移。
+func TestFRPListLongAliasTruncated(t *testing.T) {
+	c := stcpConn("svc")
+	c.Name, c.Alias = "long-alias", strings.Repeat("长", 13)
+	setupFRPStore(t, c)
+	app := newTestApp()
+	app.openSourcePicker(3)
+	view := stripANSI(app.View())
+	assertTypeCol(t, frpTypeCols(view), 1+6+24+2) // 含 1 列 padding
+	for _, l := range strings.Split(view, "\n") {
+		if in := boxInterior(l); strings.Contains(in, "stcp") {
+			if !strings.Contains(in, "…") || strings.Contains(in, strings.Repeat("长", 12)) {
+				t.Fatalf("超长别名应截断加 …,实际 %q", in)
+			}
+		}
+	}
+}
+
+// 常用行 + 非空过滤词:★ 槽位在位、名字列不偏移、命中段带 FilterHitStyle(label 已纯净)。
+func TestCandidateListHotWithFilter(t *testing.T) {
+	cands := []sourceCandidate{
+		{label: "prod-web", value: "prod-web", hot: true},
+		{label: "dev", value: "dev"},
+	}
+	if want := slotCur + slotHot + slotNoMark + "prod-web"; !strings.Contains(stripANSI(renderCandidateList(cands, 0, nil, 8, "prod", 0)), want) {
+		t.Fatalf("常用行过滤后 ★ 槽位/名字列应不变")
+	}
+	old := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.ANSI256)
+	defer lipgloss.SetColorProfile(old)
+	if raw := renderCandidateList(cands, 0, nil, 8, "prod", 0); !strings.Contains(raw, FilterHitStyle.Render("prod")) {
+		t.Fatalf("命中段应带 FilterHitStyle,got %q", raw)
+	}
+}
+
+// 空列表:输出空串,不 panic(过滤无匹配时每次都会走到)。
+func TestCandidateListEmpty(t *testing.T) {
+	if out := renderCandidateList(nil, 0, nil, 8, "", 0); out != "" {
+		t.Fatalf("空列表应渲染空串,实际 %q", out)
+	}
+}
+
+// 过滤词跨别名与参数两段:行保留(拆列不得丢行)。
+func TestFRPFilterCrossesLabelAndSecondary(t *testing.T) {
+	setupFRPStore(t, frp.Conn{Name: "x", Type: frp.TypeTCP, ServerAddr: "frp.internal", ServerPort: 7000, RemotePort: 6001})
+	got := frpConnCandidates("xp") // x 在别名,p 只在参数 tcp
+	if len(got) != 1 || got[0].value != "x" {
+		t.Fatalf("跨段过滤词应保留该行,实际 %+v", got)
+	}
+}
+
+// 过滤命中参数段:secondary 内的命中字符带 FilterHitStyle。
+func TestFRPFilterHighlightsSecondary(t *testing.T) {
+	setupFRPStore(t, frp.Conn{Name: "client-b", Type: frp.TypeTCP, ServerAddr: "frps.example.com", ServerPort: 7000, RemotePort: 6000})
+	old := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.ANSI256)
+	defer lipgloss.SetColorProfile(old)
+	app := newTestApp()
+	app.openSourcePicker(3)
+	app.pickerDirFilter = "tcp"
+	if raw := app.View(); !strings.Contains(raw, FilterHitStyle.Render("tcp")) {
+		t.Fatalf("参数列命中段应带 FilterHitStyle,got %q", stripANSI(raw))
+	}
+}
+
+// borderedOf 统计 View 里带左右双边框(┃…┃)的弹窗行数。
+func borderedOf(view string) int {
+	n := 0
+	for _, l := range strings.Split(view, "\n") {
+		if strings.Count(l, "┃") == 2 {
+			n++
+		}
+	}
+	return n
+}
+
+// 窄终端(80 列)+ 超长参数:行不折行(弹窗带双边框的行数不变),参数列截断加 …。
+func TestFRPListNarrowNoWrap(t *testing.T) {
+	c := stcpConn("very-long-service-name")
+	c.Name, c.Alias = "long", strings.Repeat("长", 13)
+	c.ServerAddr = "very-long-frps-server-name.example.internal"
+	setupFRPStore(t, c)
+	app := newTestApp()
+	app.width = 80
+	app.openSourcePicker(3)
+	view := stripANSI(app.View())
+	assertTypeCol(t, frpTypeCols(view), 1+6+24+2) // 含 1 列 padding
+	for _, l := range strings.Split(view, "\n") {
+		if in := boxInterior(l); strings.Contains(in, "stcp") {
+			if !strings.HasSuffix(strings.TrimRight(in, " "), "…") {
+				t.Fatalf("超宽参数应以 … 截断,实际 %q", in)
+			}
+		}
+	}
+	// 防折行:窄屏下"带双边框的弹窗行数"必须与宽屏(200 列)相同——折行会多出行
+	// (不写死行数:弹窗既有首部分隔空行也有尾部空行,与对齐无关)
+	appWide := newTestApp()
+	appWide.width = 200
+	appWide.openSourcePicker(3)
+	if n, wide := borderedOf(view), borderedOf(stripANSI(appWide.View())); n != wide {
+		t.Fatalf("窄屏弹窗行数 %d != 宽屏 %d(发生折行)", n, wide)
 	}
 }

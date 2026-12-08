@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/Miragefl/logview/internal/frp"
 	"github.com/Miragefl/logview/internal/stream"
+	"github.com/mattn/go-runewidth"
 )
 
 // 源选择器（o 键）— 浏览式交互：
@@ -1339,7 +1340,7 @@ func (a *App) buildSourcePickerLines(vl int) []string {
 			} else if len(cands) == 0 {
 				content.WriteString(keycapHint(" 无 namespace") + "\n")
 			} else {
-				content.WriteString(renderCandidateList(cands, a.pickerCursor, nil, 8, a.pickerNsInput)) // 高亮词源=本层词(Final Review M7)
+				content.WriteString(renderCandidateList(cands, a.pickerCursor, nil, 8, a.pickerNsInput, a.width-8)) // 高亮词源=本层词(Final Review M7)
 			}
 		default:
 			content.WriteString(" " + BreadcrumbStyle.Render(" "+a.pickerBreadcrumbCtx()+"/"+a.pickerNsInput+" ") + "\n")
@@ -1349,7 +1350,7 @@ func (a *App) buildSourcePickerLines(vl int) []string {
 			} else if len(cands) == 0 {
 				content.WriteString(keycapHint(" 无资源（检查权限或过滤词）") + "\n")
 			} else {
-				content.WriteString(renderCandidateList(cands, a.pickerCursor, a.pickerChecked, 8, a.pickerDirFilter))
+				content.WriteString(renderCandidateList(cands, a.pickerCursor, a.pickerChecked, 8, a.pickerDirFilter, a.width-8))
 			}
 		}
 	case 1:
@@ -1358,7 +1359,7 @@ func (a *App) buildSourcePickerLines(vl int) []string {
 		if len(cands) == 0 {
 			content.WriteString(keycapHint(" 目录为空或不可读") + "\n")
 		} else {
-			content.WriteString(renderCandidateList(cands, a.pickerCursor, nil, 10, a.pickerDirFilter))
+			content.WriteString(renderCandidateList(cands, a.pickerCursor, nil, 10, a.pickerDirFilter, a.width-8))
 		}
 	case 2:
 		if a.pickerSSHHost == "" {
@@ -1371,7 +1372,7 @@ func (a *App) buildSourcePickerLines(vl int) []string {
 				} // 快捷键说明沉底部栏(picker-width-hints),弹窗内不再印
 			}
 			if len(cands) > 0 {
-				content.WriteString(renderCandidateList(cands, a.pickerCursor, nil, 8, a.pickerDirFilter))
+				content.WriteString(renderCandidateList(cands, a.pickerCursor, nil, 8, a.pickerDirFilter, a.width-8))
 			} else if a.pickerDirFilter != "" {
 				content.WriteString(keycapHint(" 无匹配主机") + "\n")
 			} else {
@@ -1385,7 +1386,7 @@ func (a *App) buildSourcePickerLines(vl int) []string {
 			} else if len(cands) == 0 {
 				content.WriteString(keycapHint(" 目录为空或不可读") + "\n")
 			} else {
-				content.WriteString(renderCandidateList(cands, a.pickerCursor, nil, 10, a.pickerDirFilter))
+				content.WriteString(renderCandidateList(cands, a.pickerCursor, nil, 10, a.pickerDirFilter, a.width-8))
 			}
 		}
 	case 3: // FRP
@@ -1397,7 +1398,7 @@ func (a *App) buildSourcePickerLines(vl int) []string {
 			if len(cands) == 0 {
 				content.WriteString(keycapHint(" 无保存的连接") + "\n")
 			} else {
-				content.WriteString(renderCandidateList(cands, a.pickerCursor, nil, 10, a.pickerDirFilter))
+				content.WriteString(renderCandidateList(cands, a.pickerCursor, nil, 10, a.pickerDirFilter, a.width-8))
 			}
 		case 1: // L1：新建表单（官方字段逐项收集，tcp/stcp 步骤集不同）
 			prompts := map[string][]string{
@@ -1422,7 +1423,7 @@ func (a *App) buildSourcePickerLines(vl int) []string {
 			content.WriteString(DetailLabelStyle.Render(prompt+": ") +
 				a.inputLine(a.pickerFRPInput, a.pickerFRPCursor, "") + "\n\n")
 			if a.pickerFRPStep == 0 {
-				content.WriteString(renderCandidateList(cands, a.pickerCursor, nil, 8, a.pickerDirFilter))
+				content.WriteString(renderCandidateList(cands, a.pickerCursor, nil, 8, a.pickerDirFilter, a.width-8))
 			}
 		default: // L2：远程目录浏览
 			content.WriteString(" " + BreadcrumbStyle.Render(" frp:"+a.frpCurName()+" ") + breadcrumbChain(a.pickerFRPDir) + "\n")
@@ -1434,7 +1435,7 @@ func (a *App) buildSourcePickerLines(vl int) []string {
 			} else if len(cands) == 0 {
 				content.WriteString(keycapHint(" 目录为空或不可读") + "\n")
 			} else {
-				content.WriteString(renderCandidateList(cands, a.pickerCursor, nil, 10, a.pickerDirFilter))
+				content.WriteString(renderCandidateList(cands, a.pickerCursor, nil, 10, a.pickerDirFilter, a.width-8))
 			}
 		}
 	}
@@ -1473,6 +1474,15 @@ func breadcrumbChain(p string) string {
 	return strings.Join(parts, " ")
 }
 
+// hotSlot 常用 ★ 固定槽位（两列）：常用行经 HotMarkStyle 渲染 ★+空格，不常用行两空格占位，
+// 两个渲染函数共用（picker-align），名字起始列不因常用与否偏移。
+func hotSlot(hot bool) string {
+	if hot {
+		return HotMarkStyle.Render("★") + " "
+	}
+	return "  "
+}
+
 // renderCandidateListMark 渲染 context 列表（当前 context 打 ✓ 标，常用项开 ★ 槽位）。
 func renderCandidateListMark(cands []sourceCandidate, cursor int, current, filter string) string {
 	var b strings.Builder
@@ -1485,15 +1495,11 @@ func renderCandidateListMark(cands []sourceCandidate, cursor int, current, filte
 			labelStyle = SelArrowStyle // 光标行文字高亮（橙色粗体，与 ▶ 同色系）
 		}
 		// ★ 固定槽位：不常用行留两列空格，名字起始列不因常用与否偏移
-		hotSlot := "  "
-		if cands[i].hot {
-			hotSlot = HotMarkStyle.Render("★") + " "
-		}
 		mark := "  "
 		if cands[i].value == current {
 			mark = DetailLabelStyle.Render("✓ ")
 		}
-		b.WriteString(prefix + hotSlot + mark + hlLabel(cands[i].label, filter, labelStyle) + "\n")
+		b.WriteString(prefix + hotSlot(cands[i].hot) + mark + hlLabel(cands[i].label, filter, labelStyle) + "\n")
 	}
 	if len(cands) > end {
 		b.WriteString(keycapHint(fmt.Sprintf("   …共%d项", len(cands))) + "\n")
@@ -1533,17 +1539,32 @@ func candidateLabelStyle(label string) lipgloss.Style {
 }
 
 // renderCandidateList 渲染候选列表（可滚动窗口，勾选态仅 k8s 多选用；常用项开 ★ 槽位）。
-func renderCandidateList(cands []sourceCandidate, cursor int, checked map[string]bool, maxRows int, filter string) string {
+// 行语法 = 光标(2)+★(2)+✓(2)+label；任一候选带 secondary 时启用三列（picker-align）：
+// label 列按全部候选（含未入窗口行，列宽不随滚动跳动）的最宽显示宽定宽，上限 24，
+// 超长截断加 … 再补齐空格；其后两空格 + 暗色参数列（DetailDimStyle，过滤命中段仍 FilterHitStyle）。
+// maxRowW>0（调用点传终端宽-8：弹窗总宽 boxW+2 不得超主界面内容区 cw=termW-4，
+// 即 boxW ≤ termW-6、行宽 ≤ termW-8，超宽右框会被 MaxWidth 裁掉）且 槽位6+colW+间隔2+参数宽
+// 超出时，参数列按 avail=maxRowW-6-colW-2 截断加 …（avail<4 放不下整段则置空）；≤0 不截断。
+func renderCandidateList(cands []sourceCandidate, cursor int, checked map[string]bool, maxRows int, filter string, maxRowW int) string {
 	var b strings.Builder
 	start, end := scrollWindow(len(cands), cursor, maxRows)
+	// 三列定宽（picker-align）：colW 取全部候选的最宽 label，封顶 24
+	anySecondary := false
+	colW := 0
+	for _, c := range cands {
+		if w := displayWidth(c.label); w > colW {
+			colW = w
+		}
+		if c.secondary != "" {
+			anySecondary = true
+		}
+	}
+	if colW > 24 {
+		colW = 24
+	}
 	for i := start; i < end; i++ {
 		prefix := "  "
 		labelStyle := candidateLabelStyle(cands[i].label)
-		// ★ 固定槽位：不常用行留两列空格，名字起始列不因常用与否偏移
-		hotSlot := "  "
-		if cands[i].hot {
-			hotSlot = HotMarkStyle.Render("★") + " "
-		}
 		mark := "  "
 		if checked != nil && checked[cands[i].value] {
 			mark = DetailLabelStyle.Render("✓ ")
@@ -1552,7 +1573,28 @@ func renderCandidateList(cands []sourceCandidate, cursor int, checked map[string
 			prefix = SelArrowStyle.Render("▶ ")
 			labelStyle = SelArrowStyle // 光标行文字高亮（橙色粗体，与 ▶ 同色系）
 		}
-		b.WriteString(prefix + hotSlot + mark + hlLabel(cands[i].label, filter, labelStyle) + "\n")
+		label, sec := cands[i].label, ""
+		if anySecondary {
+			// 超列宽截断加 …（仅 colW 封顶 24 时可能触发），再补齐空格对齐类型列
+			if w := displayWidth(label); w > colW {
+				label = runewidth.Truncate(label, colW, "…")
+			}
+			label = padDisplayWidth(label, colW)
+			sec = cands[i].secondary
+			// 窄终端截断：可用宽 avail = maxRowW-槽位6-colW-间隔2，超宽按 avail 截断加 …；
+			// avail<4 时 …+残字符已无信息量，整段置空
+			if avail := maxRowW - 6 - colW - 2; maxRowW > 0 && displayWidth(sec) > avail {
+				if avail < 4 {
+					sec = ""
+				} else {
+					sec = runewidth.Truncate(sec, avail, "…")
+				}
+			}
+			if sec != "" {
+				sec = "  " + hlLabel(sec, filter, DetailDimStyle)
+			}
+		}
+		b.WriteString(prefix + hotSlot(cands[i].hot) + mark + hlLabel(label, filter, labelStyle) + sec + "\n")
 	}
 	if len(cands) > end {
 		b.WriteString(keycapHint(fmt.Sprintf("   …共%d项", len(cands))) + "\n")

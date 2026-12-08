@@ -71,12 +71,12 @@ func TestFRPTabConnectionList(t *testing.T) {
 	if len(cands) != 3 || cands[0].value != "+new" || cands[1].value != "client-a" {
 		t.Fatalf("L0 应为 [+new, client-a, client-b]，实际 %v", cands)
 	}
-	// label：连接名 + [类型 关键参数（官方字段）]——frp-path-hide:日志路径不显示
-	if cands[1].label != "client-a  [stcp ssh-a@frps.example.com]" {
-		t.Fatalf("stcp label 应含 serverName@serverAddr，实际 %q", cands[1].label)
+	// label/secondary 拆列(picker-align):label=别名(空回落 name),secondary=类型 4 列 + 参数
+	if cands[1].label != "client-a" || cands[1].secondary != "stcp  ssh-a@frps.example.com" {
+		t.Fatalf("stcp 应拆为 label/secondary,实际 %q / %q", cands[1].label, cands[1].secondary)
 	}
-	if cands[2].label != "client-b  [tcp frps.example.com:6000]" {
-		t.Fatalf("tcp label 应含 serverAddr:remotePort，实际 %q", cands[2].label)
+	if cands[2].label != "client-b" || cands[2].secondary != "tcp   frps.example.com:6000" {
+		t.Fatalf("tcp 应拆为 label/secondary,实际 %q / %q", cands[2].label, cands[2].secondary)
 	}
 	// 搜索过滤（client-b 是 tcp 连接，按 remotePort 摘要过滤）
 	app.pickerDirFilter = "6000" // tui-picker-unify:词源统一 pickerDirFilter
@@ -101,8 +101,8 @@ func TestFRPConnAliasDisplay(t *testing.T) {
 	app := newTestApp()
 	app.openSourcePicker(3)
 	cands := app.visiblePickerCandidates()
-	if !strings.HasPrefix(cands[1].label, "办公隧道  [") {
-		t.Fatalf("label 应以别名开头，实际 %q", cands[1].label)
+	if cands[1].label != "办公隧道" || !strings.HasPrefix(cands[1].secondary, "stcp  ") {
+		t.Fatalf("label 应为别名、secondary 以类型开头,实际 %q / %q", cands[1].label, cands[1].secondary)
 	}
 	if cands[1].value != "client-a" {
 		t.Fatalf("主键应仍是 name，实际 %q", cands[1].value)

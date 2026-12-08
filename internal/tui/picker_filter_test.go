@@ -114,7 +114,7 @@ func TestPickerFilterAllLayers(t *testing.T) {
 		oldProfile := lipgloss.ColorProfile() // 无 tty 默认 Ascii 剥 ANSI(fieldnav 同款设定)
 		lipgloss.SetColorProfile(termenv.ANSI256)
 		defer lipgloss.SetColorProfile(oldProfile)
-		out := renderCandidateList([]sourceCandidate{{label: "hardware", value: "hardware"}}, 0, nil, 8, "hde")
+		out := renderCandidateList([]sourceCandidate{{label: "hardware", value: "hardware"}}, 0, nil, 8, "hde", 0)
 		if !strings.Contains(out, "\x1b[") {
 			t.Fatalf("命中段应有 ANSI 样式包裹,got %q", out)
 		}

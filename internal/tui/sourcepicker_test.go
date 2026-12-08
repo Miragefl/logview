@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/Miragefl/logview/internal/frp"
 	"github.com/Miragefl/logview/internal/model"
+	"github.com/mattn/go-runewidth"
 )
 
 // setupLocalBrowseFixture 自建本地浏览测试夹具（/tmp 会被系统定期清理，
@@ -731,7 +732,7 @@ func TestPickerDynamicWidthRender(t *testing.T) {
 	app.openSourcePicker(3)
 	app.pickerDirFilter = "frps" // 命中 label（serverAddr），hlLabel 产生 ANSI 高亮
 
-	label := longAlias + "  [stcp secret-svc@frps.example.com]"
+	label := padDisplayWidth(runewidth.Truncate(longAlias, 24, "…"), 24) + "  " + "stcp  secret-svc@frps.example.com"
 	view := app.View()
 
 	// ①整行出现：wrap 时 label 断成两行必失败
@@ -746,9 +747,9 @@ func TestPickerDynamicWidthRender(t *testing.T) {
 		t.Fatal("超宽 FRP 连接被 wrap，label 未整行出现")
 	}
 
-	// ②sep 线 ─ 个数 == 光标行显示宽（label+前缀 6）：box 精确贴合内容
-	if want := displayWidth(label) + 6; sepDashCount(view) != want {
-		t.Errorf("sep 线 ─ 数 = %d, want %d（内容驱动撑宽）", sepDashCount(view), want)
+	// ②sep 线 ─ 个数 == 最宽行显示宽(槽位 6 + 别名列上限 24 + 间隔 2 + 参数列):box 精确贴合内容
+	if want := 6 + 24 + 2 + displayWidth("stcp  secret-svc@frps.example.com"); sepDashCount(view) != want {
+		t.Errorf("sep 线 ─ 数 = %d, want %d(内容驱动撑宽)", sepDashCount(view), want)
 	}
 
 	// ③短内容：宽度与现状一致（64 内容宽 → 62 线）。

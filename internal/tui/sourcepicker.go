@@ -309,24 +309,28 @@ func fetchFRPDirCmd(user, host string, port int, path, password string) tea.Cmd 
 }
 
 // frpConnCandidates FRP L0 候选：+ 新建连接 恒在首位，其后已存记录（频次降序）。
-// label：展示别名（空回落 name）+ 类型/关键参数（frp 官方字段，所见即 frpc 参数）。
-// frp-path-hide：日志路径不进 label——超长路径撑爆弹窗，路径仅在 C-e 编辑回填时可见。
+// label：展示别名（空回落 name）；secondary：类型补齐 4 列 + 两空格 + 关键参数
+// （frp 官方字段，所见即 frpc 参数），渲染层拆三列按最宽别名定宽对齐（picker-align）。
+// frp-path-hide：日志路径不进列表——超长路径撑爆弹窗，路径仅在 C-e 编辑回填时可见。
 func frpConnCandidates(filter string) []sourceCandidate {
 	var conns []sourceCandidate
 	for _, c := range frpStore().Conns {
-		var key string
+		var typ, param string
 		if c.Type == frp.TypeTCP {
-			key = "tcp " + c.ServerAddr + ":" + fmt.Sprintf("%d", c.RemotePort)
+			typ = "tcp"
+			param = c.ServerAddr + ":" + fmt.Sprintf("%d", c.RemotePort)
 		} else {
-			key = "stcp " + c.ServerName + "@" + c.ServerAddr
+			typ = "stcp"
+			param = c.ServerName + "@" + c.ServerAddr
 		}
 		disp := c.Alias
 		if disp == "" {
 			disp = c.Name
 		}
 		conns = append(conns, sourceCandidate{
-			label: disp + "  [" + key + "]",
-			value: c.Name,
+			label:     disp,
+			value:     c.Name,
+			secondary: fmt.Sprintf("%-4s  %s", typ, param),
 		})
 	}
 	conns = sortCandidatesHot(conns, usageFRPConn, true)
@@ -336,7 +340,8 @@ func frpConnCandidates(filter string) []sourceCandidate {
 		out = append(out, sourceCandidate{label: "+ 新建连接", value: "+new"}) // 词态隐藏 +new(在找不新建)
 	}
 	for _, c := range conns {
-		if f == "" || isSubseq(c.label, f) { // 子序列(tui-picker-unify)
+		// 子序列(tui-picker-unify),picker-align:过滤域跨别名与参数两段,拆列不得丢行
+		if f == "" || isSubseq(c.label+"  "+c.secondary, f) {
 			out = append(out, c)
 		}
 	}
