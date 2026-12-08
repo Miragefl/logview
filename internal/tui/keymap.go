@@ -141,7 +141,7 @@ var keymap = map[Ctx][]Binding{
 	CtxMain: {
 		// —— 核心:提示条 6 项(顺序即提示条顺序)——
 		{Keys: []string{"/", "f"}, Desc: "搜索", Long: "自动带入光标处的词或选区", Tier: TierCore, Group: "搜索与过滤"},
-		{Keys: []string{"o", "q"}, Desc: "切换源", Long: "选择器内再按 q 关闭", Tier: TierCore, Group: "源与面板"},
+		{Keys: []string{"o", "q"}, Show: "o", Desc: "切换源", Long: "选择器内再按 q 关闭", Tier: TierCore, Group: "源与面板"},
 		{Keys: []string{"E", "W", "I", "D", "A"}, Desc: "级别过滤", Long: "E 仅 ERROR · W +WARN · I INFO 及以上 · D 全部 · A 取消", Tier: TierCore, Group: "日志级别"},
 		{Keys: []string{"d"}, Desc: "行详情", Long: "完整字段 + 消息全文 + 原始行", Tier: TierCore, Group: "源与面板"},
 		{Keys: []string{"s"}, Desc: "导出", Long: "当前筛选或全部缓冲,原始或 JSON", Tier: TierCore, Group: "源与面板"},
@@ -154,7 +154,7 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"0", "^", "$"}, Desc: "行首 / 首个非空白 / 行尾", Tier: TierAdv, Group: "导航"},
 		{Keys: []string{"g", "G"}, Desc: "顶部 / 底部", Long: "数字 + G 跳到第 n 行", Tier: TierAdv, Group: "导航"},
 		{Keys: []string{"ctrl+u", "ctrl+d"}, Desc: "上半页 / 下半页", Long: "可加数字:2C-d", Tier: TierAdv, Group: "导航"},
-		{Keys: []string{"ctrl+b", "ctrl+f", "pgup", "pgdown"}, Desc: "上翻页 / 下翻页", Tier: TierAdv, Group: "导航"},
+		{Keys: []string{"ctrl+b", "ctrl+f", "pgup", "pgdown"}, Show: "C-b/C-f", Desc: "上翻页 / 下翻页", Tier: TierAdv, Group: "导航"},
 		{Keys: []string{"H", "M", "L"}, Desc: "屏顶 / 屏中 / 屏底", Tier: TierAdv, Group: "导航"},
 		{Keys: []string{"zt", "zz", "zb"}, Desc: "当前行置顶 / 居中 / 置底", Tier: TierAdv, Group: "导航"},
 		{Keys: []string{keyPatternDigit}, Show: "数字+移动键", Desc: "重复移动", Long: "3j、5w、10G、2C-d,上限 1000", Tier: TierAdv, Group: "导航"},
@@ -175,15 +175,15 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"ctrl+w"}, Desc: "自动换行开关", Tier: TierAdv, Group: "源与面板"},
 		{Keys: []string{"\\"}, Desc: "收起提示条", Long: "收起后按 \\ 再显示", Tier: TierAdv, Group: "源与面板"},
 		// —— 隐藏:刻意无动作的键(D6),只为闭合登记 ——
-		{Keys: []string{"ctrl+j", "ctrl+k"}, Desc: "仅标记列表打开时生效", Tier: TierHidden},
-		{Keys: []string{"enter"}, Desc: "仅标记列表打开时跳转", Tier: TierHidden},
+		{Keys: []string{"ctrl+j", "ctrl+k"}, Desc: "仅标记列表打开时生效", Action: "noop", Tier: TierHidden},
+		{Keys: []string{"enter"}, Desc: "仅标记列表打开时跳转", Action: "noop", Tier: TierHidden},
 	},
 	CtxMarkList: {
 		// 非模态浮层:只登记浮层自己的键,主界面键仍然生效(提示条先浮层后主界面)
 		{Keys: []string{"enter"}, Desc: "跳到选中标记", Tier: TierCore},
 		{Keys: []string{"ctrl+j", "ctrl+k"}, Desc: "选择标记", Tier: TierCore},
 		{Keys: []string{"m"}, Desc: "标记 / 取消标记", Tier: TierCore},
-		{Keys: []string{"esc", "'"}, Desc: "关闭列表", Tier: TierCore},
+		{Keys: []string{"esc", "'"}, Show: "Esc", Desc: "关闭列表", Tier: TierCore},
 	},
 	CtxStats: {
 		{Keys: []string{"S", "esc"}, Desc: "关闭统计", Tier: TierCore},
@@ -204,6 +204,8 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"h", "l", "w", "b", "e"}, Desc: "按字符 / 词移动", Tier: TierAdv},
 		{Keys: []string{"0", "^", "$"}, Desc: "行首 / 首个非空白 / 行尾", Tier: TierAdv},
 		{Keys: []string{"/", "f", "ctrl+h", "ctrl+x"}, Show: "/ C-h C-x", Desc: "带着选区去搜索 / 高亮 / 隐藏", Tier: TierAdv},
+		// 数字在分派到可视选择之前已被 count 前缀吃掉(handleNormalKeys 数字分支)
+		{Keys: []string{keyPatternDigit}, Desc: "数字前缀", Tier: TierHidden},
 	},
 	CtxDetail: {
 		{Keys: []string{"ctrl+j", "ctrl+k", "down", "up"}, Show: "C-j/C-k", Desc: "上下换行", Tier: TierCore},
@@ -228,10 +230,10 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"ctrl+r"}, Desc: "历史", Tier: TierCore},
 		{Keys: []string{"ctrl+t"}, Desc: "时间片", Tier: TierCore},
 		{Keys: []string{"esc"}, Desc: "取消", Tier: TierCore},
-		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete"}, Show: "输入框编辑", Desc: "移动光标 / 行首行尾 / 清空 / 删字符", Tier: TierAdv},
+		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete", "home", "end"}, Show: "输入框编辑", Desc: "移动光标 / 行首行尾 / 清空 / 删字符", Tier: TierAdv},
 		{Keys: []string{"space"}, Desc: "空格并立即生效", Tier: TierAdv},
-		{Keys: []string{"ctrl+j", "ctrl+k"}, Desc: "仅高亮/隐藏分区生效", Tier: TierHidden},
-		{Keys: []string{"ctrl+d"}, Desc: "仅高亮/隐藏分区生效", Tier: TierHidden},
+		{Keys: []string{"ctrl+j", "ctrl+k"}, Desc: "仅高亮/隐藏分区生效", Action: "noop", Tier: TierHidden},
+		{Keys: []string{"ctrl+d"}, Desc: "仅高亮/隐藏分区生效", Action: "noop", Tier: TierHidden},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
 	},
 	CtxWords: {
@@ -242,9 +244,9 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"ctrl+d"}, Desc: "删词", Tier: TierCore},
 		{Keys: []string{"ctrl+r"}, Desc: "历史", Tier: TierCore},
 		{Keys: []string{"esc"}, Desc: "取消", Tier: TierCore},
-		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete"}, Show: "输入框编辑", Desc: "移动光标 / 行首行尾 / 清空 / 删字符", Tier: TierAdv},
-		{Keys: []string{"space"}, Desc: "空格并立即生效", Tier: TierAdv},
-		{Keys: []string{"ctrl+t"}, Desc: "仅搜索分区生效", Tier: TierHidden},
+		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete", "home", "end"}, Show: "输入框编辑", Desc: "移动光标 / 行首行尾 / 清空 / 删字符", Tier: TierAdv},
+		{Keys: []string{"space"}, Desc: "输入空格", Tier: TierAdv},
+		{Keys: []string{"ctrl+t"}, Desc: "仅搜索分区生效", Action: "noop", Tier: TierHidden},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
 	},
 	CtxSearchHist: {
@@ -253,17 +255,21 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"up", "down", "ctrl+j", "ctrl+k"}, Show: "↑/↓", Desc: "选择", Tier: TierCore},
 		{Keys: []string{"enter"}, Desc: "填入", Tier: TierCore},
 		{Keys: []string{"esc"}, Desc: "关闭列表", Tier: TierCore},
-		{Keys: []string{"j", "k"}, Desc: "导航统一 C-j/C-k,裸键退役", Tier: TierHidden},
-		{Keys: []string{"ctrl+r"}, Desc: "列表内再按无操作", Tier: TierHidden},
-		{Keys: []string{"ctrl+d"}, Desc: "历史态不删词", Tier: TierHidden},
+		{Keys: []string{"j", "k"}, Desc: "导航统一 C-j/C-k,裸键退役", Action: "noop", Tier: TierHidden},
+		{Keys: []string{"ctrl+r"}, Desc: "列表内再按无操作", Action: "noop", Tier: TierHidden},
+		{Keys: []string{"ctrl+d"}, Desc: "历史态不删词", Action: "noop", Tier: TierHidden},
+		// 其余键(字符/Tab 等)关列表转发回分区输入框,是执行了动作的路径
+		{Keys: []string{keyPatternAnyKey}, Desc: "关列表并回到输入框", Tier: TierHidden},
 	},
 	CtxTimePreset: {
 		// 时间快捷片:j/k、C-t 刻意无动作(D6)
 		{Keys: []string{"up", "down", "ctrl+j", "ctrl+k"}, Show: "↑/↓", Desc: "选择", Tier: TierCore},
 		{Keys: []string{"enter"}, Desc: "插入", Tier: TierCore},
 		{Keys: []string{"esc"}, Desc: "关闭列表", Tier: TierCore},
-		{Keys: []string{"j", "k"}, Desc: "导航统一 C-j/C-k,裸键退役", Tier: TierHidden},
-		{Keys: []string{"ctrl+t"}, Desc: "列表内再按无操作", Tier: TierHidden},
+		{Keys: []string{"j", "k"}, Desc: "导航统一 C-j/C-k,裸键退役", Action: "noop", Tier: TierHidden},
+		{Keys: []string{"ctrl+t"}, Desc: "列表内再按无操作", Action: "noop", Tier: TierHidden},
+		// 其余键(字符/Tab 等)关列表转发回搜索分区输入框,是执行了动作的路径
+		{Keys: []string{keyPatternAnyKey}, Desc: "关列表并回到输入框", Tier: TierHidden},
 	},
 	CtxHelp: {
 		// 帮助开着时无并行操作,任意键即关(keybind-unify-r2 A8)
@@ -280,7 +286,7 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"q"}, Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
 		// Backspace 已由核心"删词/上级"占用,编辑条目不再重复登记
-		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "delete"}, Desc: "编辑输入", Tier: TierHidden},
+		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
 	CtxPickSSHHost: {
 		{Keys: []string{"enter"}, Desc: "连接", Tier: TierCore},
@@ -292,7 +298,7 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"q"}, Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
 		// C-a 已由核心"新增主机"占用,编辑条目不再重复登记
-		{Keys: []string{"left", "right", "ctrl+e", "ctrl+u", "backspace", "delete"}, Desc: "编辑输入", Tier: TierHidden},
+		{Keys: []string{"left", "right", "ctrl+e", "ctrl+u", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
 	CtxPickSSHInput: {
 		// SSH 新增主机表单:q 是正常输入不关选择器,过滤词/打字全进主机输入框
@@ -300,7 +306,7 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"esc"}, Desc: "取消", Tier: TierCore},
 		{Keys: []string{"tab", "shift+tab"}, Show: "Tab", Desc: "切换类别", Tier: TierCore},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
-		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete"}, Desc: "编辑输入", Tier: TierHidden},
+		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
 	CtxPickSSHDir: {
 		// SSH 远程目录:Enter 打开目录项;过滤框以 / 开头时同一 Enter 路径直达
@@ -313,7 +319,7 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"q"}, Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
 		// Backspace 已由核心"删词/上级"占用,编辑条目不再重复登记
-		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "delete"}, Desc: "编辑输入", Tier: TierHidden},
+		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
 	CtxPickK8sCtx: {
 		{Keys: []string{"enter"}, Desc: "切换", Tier: TierCore},
@@ -325,7 +331,7 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"ctrl+c"}, Desc: "清词", Tier: TierHidden},
 		{Keys: []string{"q"}, Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
-		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete"}, Desc: "编辑输入", Tier: TierHidden},
+		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
 	CtxPickK8sNS: {
 		{Keys: []string{"enter"}, Desc: "选择并进资源层", Tier: TierCore},
@@ -335,7 +341,7 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"esc"}, Desc: "返回", Tier: TierCore},
 		{Keys: []string{"q"}, Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
-		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete"}, Desc: "编辑输入", Tier: TierHidden},
+		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
 	CtxPickK8sRes: {
 		{Keys: []string{"enter"}, Desc: "打开", Tier: TierCore},
@@ -346,7 +352,7 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"esc"}, Desc: "返回", Tier: TierCore},
 		{Keys: []string{"q"}, Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
-		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete"}, Desc: "编辑输入", Tier: TierHidden},
+		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
 	CtxPickFRPList: {
 		{Keys: []string{"enter"}, Desc: "连接", Tier: TierCore},
@@ -359,7 +365,7 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"q"}, Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
 		// C-a/C-e/C-d 已由核心占用,编辑条目不再重复登记
-		{Keys: []string{"left", "right", "ctrl+u", "backspace", "delete"}, Desc: "编辑输入", Tier: TierHidden},
+		{Keys: []string{"left", "right", "ctrl+u", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
 	CtxPickFRPType: {
 		// FRP 表单第一步选类型:候选列表 + 输入行;q 是正常输入不关选择器
@@ -368,7 +374,7 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"esc"}, Desc: "回退一步", Tier: TierCore},
 		{Keys: []string{"tab", "shift+tab"}, Show: "Tab", Desc: "切换类别", Tier: TierCore},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
-		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete"}, Desc: "编辑输入", Tier: TierHidden},
+		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
 	CtxPickFRPForm: {
 		// FRP 表单其后各步:纯输入框,Enter 即提交;C-u 核心占用,编辑条目剔除
@@ -377,7 +383,7 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"esc"}, Desc: "回退一步", Tier: TierCore},
 		{Keys: []string{"tab", "shift+tab"}, Show: "Tab", Desc: "切换类别", Tier: TierCore},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
-		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "backspace", "delete"}, Desc: "编辑输入", Tier: TierHidden},
+		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
 	CtxPickFRPDir: {
 		// FRP 远程目录:Enter 打开目录项;过滤框以 / 开头时同一 Enter 路径直达
@@ -390,7 +396,7 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"q"}, Desc: "关闭", Tier: TierAdv},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
 		// Backspace 已由核心"删词/上级"占用,编辑条目不再重复登记
-		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "delete"}, Desc: "编辑输入", Tier: TierHidden},
+		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
 	CtxEncPopup: {
 		{Keys: []string{"ctrl+j", "ctrl+k", "down", "up"}, Show: "C-j/C-k", Desc: "移动", Tier: TierCore},
@@ -405,7 +411,7 @@ var keymap = map[Ctx][]Binding{
 	CtxSSHPw: {
 		{Keys: []string{"enter"}, Desc: "重连", Tier: TierCore},
 		{Keys: []string{"esc"}, Desc: "取消", Tier: TierCore},
-		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete"}, Desc: "编辑输入", Tier: TierHidden},
+		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
 	},
 }
