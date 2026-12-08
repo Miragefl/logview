@@ -30,6 +30,12 @@ func TestKeymapMarkdownShape(t *testing.T) {
 			t.Errorf("生成块应含 %q:\n%s", want, md)
 		}
 	}
+	// 全局节唯一 + 全局键不被各界面节重复:一节一标题、C-c 只在"全局"出现一次
+	for _, want := range []string{"#### 全局", "| `C-c` | 退出 |"} {
+		if n := strings.Count(md, want); n != 1 {
+			t.Errorf("生成块里 %q 应只出现 1 次,实际 %d 次", want, n)
+		}
+	}
 	// 模式键是比对用内部记号,不给读者看:按键列渲染 Show,不露记号本身
 	for _, bad := range []string{keyPatternAny, keyPatternDigit, keyPatternAnyKey} {
 		if strings.Contains(md, bad) {

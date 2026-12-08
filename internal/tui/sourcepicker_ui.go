@@ -402,7 +402,8 @@ func (a *App) handleSourcePickerKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			return a, nil
 		}
-		// 无输入框的层（context 列表/ssh 主机候选）：导航统一 C-j/C-k（外层 KeyCtrlJ/KeyCtrlK 分支），裸 j/k 退役为无操作
+		// 导航统一 C-j/C-k(外层 KeyCtrlJ/KeyCtrlK 分支);各层都有输入框,裸 j/k
+		// 已在上面的输入框分支里进框当字面,正常落不到这里(仅剩无输入框的兜底)
 	}
 
 	// 输入框编辑（K8s ns/资源过滤、本地路径/过滤、SSH 主机/过滤）

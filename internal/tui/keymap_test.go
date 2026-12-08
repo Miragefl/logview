@@ -162,7 +162,7 @@ func TestKeyContext(t *testing.T) {
 		{"搜索分区", func(a *App) { a.searchMode = true }, CtxSearch},
 		{"高亮分区", func(a *App) { a.searchMode = true; a.searchTab = 1 }, CtxWords},
 		{"隐藏分区", func(a *App) { a.searchMode = true; a.searchTab = 2 }, CtxWords},
-		{"时间片", func(a *App) { a.searchMode = true; a.timePresetMode = true }, CtxTimePreset},
+		{"时间片(优先于高亮分区)", func(a *App) { a.searchMode = true; a.searchTab = 1; a.timePresetMode = true }, CtxTimePreset},
 		{"历史列表", func(a *App) { a.searchMode = true; a.searchHistMode = true; a.searchTab = 1 }, CtxSearchHist},
 		{"帮助(优先于详情)", func(a *App) { a.helpMode = true; a.detailMode = true }, CtxHelp},
 		{"选择器·本地", func(a *App) { a.sourcePickerMode = true; a.sourceTab = 1 }, CtxPickLocal},

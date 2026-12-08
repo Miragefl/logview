@@ -138,6 +138,45 @@ func TestPickerFooter80FitsCoreKeys(t *testing.T) {
 	}
 }
 
+// 各界面提示条字面钉死:TestFooterItemsMatchKeymap 与实现同构(表里说明写错它
+// 跟着绿,变异实证),这里逐界面写死字面期望——键帽/说明与表漂移在此红。
+// 覆盖没有专属字面表的选择器层(TestPickerFooterPerLayer 已钉)之外的界面;
+// 标记列表 / 统计面板是非模态浮层,期望 = 浮层键 + 主界面 6 个核心键。
+func TestFooterLiterals(t *testing.T) {
+	mainCore := []helpItem{{"/", "搜索"}, {"o", "切换源"}, {"E/W/I/D/A", "级别过滤"}, {"d", "行详情"}, {"s", "导出"}, {"?", "帮助"}}
+	cases := []struct {
+		ctx  Ctx
+		want []helpItem
+	}{
+		{CtxDetail, []helpItem{{"C-j/C-k", "上下换行"}, {"y", "复制该行"}, {"Esc/d", "关闭"}}},
+		{CtxExport, []helpItem{{"C-k/↑ C-j/↓", "移动"}, {"←/h →/l", "切换选项"}, {"Enter", "导出"}, {"Esc/q", "关闭"}}},
+		{CtxPanel, []helpItem{{"C-k/↑ C-j/↓", "移动"}, {"Space/Enter", "切换显示"}, {"Esc/q", "关闭"}}},
+		{CtxVisual, []helpItem{{"j/k", "移动选区"}, {"y", "复制选中"}, {"Esc", "退出选择"}}},
+		{CtxWords, []helpItem{{"Enter", "确认"}, {"Tab", "切换分区"}, {"C-j/C-k", "词表上下"}, {"C-d", "删词"}, {"C-r", "历史"}, {"Esc", "取消"}}},
+		{CtxTimePreset, []helpItem{{"↑/↓", "选择"}, {"Enter", "插入"}, {"Esc", "关闭列表"}}},
+		{CtxHelp, []helpItem{{"任意键", "关闭"}}},
+		{CtxEncPopup, []helpItem{{"C-j/C-k", "移动"}, {"Enter", "应用"}, {"Esc/q", "关闭"}}},
+		{CtxEncConfirm, []helpItem{{"y/Enter", "继续"}, {"n/Esc", "取消"}}},
+		{CtxSSHPw, []helpItem{{"Enter", "重连"}, {"Esc", "取消"}}},
+		{CtxCtxInput, []helpItem{{"Enter", "生效"}, {"Esc", "取消"}, {"数字", "行数,默认 5,上限 1000"}}},
+		{CtxPickSSHDir, []helpItem{{"Enter", "打开"}, {"Tab", "切换类别"}, {"C-j/C-k", "移动"}, {"Backspace", "删词/上级"}, {"C-h", "上级"}, {"Esc", "返回"}}},
+		{CtxPickK8sNS, []helpItem{{"Enter", "选择并进资源层"}, {"Tab", "切换类别"}, {"C-j/C-k", "移动"}, {"C-c/C-n", "跳到 ctx/ns 层"}, {"Esc", "返回"}}},
+	}
+	for _, c := range cases {
+		if got := ctxFixture(t, c.ctx).shortcutItems(); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s 提示条 = %+v, want %+v", c.ctx, got, c.want)
+		}
+	}
+	markWant := append([]helpItem{{"Enter", "跳到选中标记"}, {"C-j/C-k", "选择标记"}, {"m", "标记 / 取消标记"}, {"Esc", "关闭列表"}}, mainCore...)
+	if got := ctxFixture(t, CtxMarkList).shortcutItems(); !reflect.DeepEqual(got, markWant) {
+		t.Errorf("标记列表提示条 = %+v, want %+v", got, markWant)
+	}
+	statsWant := append([]helpItem{{"S/Esc", "关闭统计"}}, mainCore...)
+	if got := ctxFixture(t, CtxStats).shortcutItems(); !reflect.DeepEqual(got, statsWant) {
+		t.Errorf("统计面板提示条 = %+v, want %+v", got, statsWant)
+	}
+}
+
 // 搜索弹窗分区提示:搜索分区不含词表专属键;高亮/隐藏分区有自己的词表键;
 // 历史列表、标记列表浮层各有固定提示(标记列表先浮层键再主界面核心键)。
 func TestSearchAndOverlayFooters(t *testing.T) {

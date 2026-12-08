@@ -2022,6 +2022,10 @@ func (a *App) handleNormalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return a, nil
 }
 
+// zAnchors z 序列第二键 → 滚动锚点(1=置顶 2=居中 3=置底,与 scrollAnchor 取值
+// 一致);查表让三个分支共用一段赋值,"漏写锚点/漏关跟随"不再可能。
+var zAnchors = map[string]int{"t": 1, "z": 2, "b": 3}
+
 // handlePendingKey 处理 zt/zz/zb 等多键序列的第二键；返回 true 表示已消费。
 func (a *App) handlePendingKey(msg tea.KeyMsg) bool {
 	if a.pendingKey == "" {
@@ -2036,22 +2040,11 @@ func (a *App) handlePendingKey(msg tea.KeyMsg) bool {
 	}
 	switch a.pendingKey {
 	case "z":
-		// zt/zz/zb:设锚点并关跟随、消费该键。其余键清序列并透传(与 y 序列
-		// 同款,vim 手感不弹提示)——错键不再误关 autoscroll,数字打断的既有
-		// 逻辑在本 switch 之前,保持不动。
-		switch key {
-		case "t":
-			a.scrollAnchor = 1
-			a.autoscroll = false
-			a.pendingKey = ""
-			return true
-		case "z":
-			a.scrollAnchor = 2
-			a.autoscroll = false
-			a.pendingKey = ""
-			return true
-		case "b":
-			a.scrollAnchor = 3
+		// zt/zz/zb:查表设锚点并关跟随、消费该键。其余键清序列并透传(与 y
+		// 序列同款,vim 手感不弹提示)——错键不再误关 autoscroll,数字打断的
+		// 既有逻辑在本 switch 之前,保持不动。
+		if anchor, ok := zAnchors[key]; ok {
+			a.scrollAnchor = anchor
 			a.autoscroll = false
 			a.pendingKey = ""
 			return true

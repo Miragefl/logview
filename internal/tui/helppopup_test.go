@@ -43,12 +43,12 @@ func TestHelpGeneratedComplete(t *testing.T) {
 	// (a) 弹窗内清单逐部件:段首键帽不得带 ? 占位(keycapOf 没找到时的报警形态)
 	for _, e := range popupHelpLines() {
 		for _, part := range strings.Split(e.desc, " · ") {
-			cap := part
+			kc := part
 			if i := strings.IndexByte(part, ' '); i >= 0 {
-				cap = part[:i]
+				kc = part[:i]
 			}
-			if strings.HasPrefix(cap, "?") {
-				t.Errorf("弹窗内 %q 的部件键帽 %q 带 ? 占位:引用的键或说明与表漂移了", e.key, cap)
+			if strings.HasPrefix(kc, "?") {
+				t.Errorf("弹窗内 %q 的部件键帽 %q 带 ? 占位:引用的键或说明与表漂移了", e.key, kc)
 			}
 		}
 	}

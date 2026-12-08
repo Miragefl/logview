@@ -479,14 +479,14 @@ func TestHelpPopupFitsHeight(t *testing.T) {
 	// wantCommon: 盒身首个内容行以首组标题"常用"开头(极矮连首组都放不下时为 false,
 	// 此时该行是截断提示)。
 	// 切分记录(预算感知 helpSplitIndex,丢整组代价最小):160×45 → k=3 两栏全显
-	// (盒 41 恰为日志区高);160×52 → k=4 全显;160×42 / 160×40 → k=4 / k=2;
+	// (盒 41 恰为日志区高);160×52 → k=3 全显;160×42 / 160×40 → k=4 / k=2;
 	// 160×14 → k=3(左只剩提示,右保留最小的"选择与复制")。
 	cases := []struct {
 		w, h                         int
 		wantAll, wantTools, wantHint bool
 		wantCommon                   bool
 	}{
-		{160, 52, true, true, false, true},   // 双栏 k=4 全显(历史基线)
+		{160, 52, true, true, false, true},   // 双栏 k=3 全显(历史基线)
 		{160, 45, true, true, false, true},   // tui-tidy 验收口径:160×45 帮助全显(两栏 36/37 各 ≤ 预算 37,盒恰为日志区高)
 		{160, 42, false, true, true, true},   // 双栏 k=4:右 标记工具+源面板+弹窗内全显,左 kept 常用+导航+提示
 		{160, 40, false, true, true, true},   // 双栏 k=2:左 常用+导航全显,右 kept 到源面板(丢弹窗内)

@@ -6,8 +6,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// keymap-registry Task 7 行为修复(F1/F4/F5/F7)的回归测试。
-// 四处缺陷均为"按了没反应或反应不对",修复前各测试对应 FAIL。
+// keymap-registry Task 7 行为修复(F1/F4/F5/F7)的回归测试与最终评审修复波的
+// 补充覆盖。四处缺陷均为"按了没反应或反应不对";带"守卫/对照"字样的测试锚定
+// 既有行为,修复前即绿,放在这里防本次修复把别的路径改回去。
 
 // ===== F1 选择器过滤框可输入空格 =====
 
@@ -59,6 +60,24 @@ func TestPickerFormSpaceAndQLiteral(t *testing.T) {
 	}
 }
 
+// FRP 表单填值态(非第一步)空格同为字面输入,与 SSH 表单、本地过滤框同规则。
+func TestPickerFRPFormAcceptsSpace(t *testing.T) {
+	setupFRPStore(t, stcpConn("svc"))
+	app := newTestApp()
+	app.openSourcePicker(3)
+	app.pickerFRPLevel, app.pickerFRPStep = 1, 1
+	for _, r := range "a b" {
+		if r == ' ' {
+			app.Update(tea.KeyMsg{Type: tea.KeySpace})
+		} else {
+			pressKey(app, r)
+		}
+	}
+	if app.pickerFRPInput != "a b" {
+		t.Fatalf("FRP 表单输入应为 %q,实际 %q", "a b", app.pickerFRPInput)
+	}
+}
+
 // ===== F4 z 后按错键透传 =====
 
 // z 后按错键:序列取消、该键照常生效、跟随不受影响(与 y 序列、fview 相同)。
@@ -71,14 +90,54 @@ func TestZWrongKeyPassThrough(t *testing.T) {
 	}
 }
 
+// zt/zz/zb 正向回归:三支分别把锚点置 1/2/3 并关跟随、结束序列。此前闭合扫描
+// 只验首键 z(多键序列的结构性盲区),第二键零正向覆盖——评审变异实验把 zz 锚点
+// 改错、漏写 autoscroll=false 全包测试仍绿,本测试钉死三分支。
+func TestZSequenceSetsAnchor(t *testing.T) {
+	cases := []struct {
+		key    rune
+		anchor int // scrollAnchor:1=置顶 2=居中 3=置底
+	}{{'t', 1}, {'z', 2}, {'b', 3}}
+	for _, c := range cases {
+		app := newTestApp()
+		app.autoscroll = true
+		pressKey(app, 'z')
+		pressKey(app, c.key)
+		if app.scrollAnchor != c.anchor {
+			t.Errorf("z%c 后锚点 = %d, want %d", c.key, app.scrollAnchor, c.anchor)
+		}
+		if app.autoscroll {
+			t.Errorf("z%c 后应关闭跟随", c.key)
+		}
+		if app.pendingKey != "" {
+			t.Errorf("z%c 后序列应结束,pendingKey=%q", c.key, app.pendingKey)
+		}
+	}
+}
+
+// z 后按未绑定键:锚点与跟随保持原值、序列取消,该键照常生效(? 打开帮助)。
+func TestZWrongKeyKeepsAnchorAndActs(t *testing.T) {
+	app := newTestApp()
+	app.autoscroll = true
+	app.scrollAnchor = 2
+	pressKey(app, 'z')
+	pressKey(app, '?')
+	if app.scrollAnchor != 2 || !app.autoscroll {
+		t.Fatalf("z 后按错键应保持锚点与跟随: anchor=%d autoscroll=%v", app.scrollAnchor, app.autoscroll)
+	}
+	if !app.helpMode {
+		t.Fatal("z 后按 ? 应打开帮助(错键透传)")
+	}
+}
+
 // z 后按错键不改变跟随状态(修复前任何第二键都会关掉 autoscroll)。
 func TestZWrongKeyKeepsFollow(t *testing.T) {
 	app := newTestApp()
-	before := app.autoscroll
+	app.autoscroll = true // 显式置真,不依赖默认值
 	pressKey(app, 'z')
 	pressKey(app, 'x')
-	if app.autoscroll != before {
-		t.Fatalf("z 后按错键不应改变跟随: %v → %v", before, app.autoscroll)
+	if !app.autoscroll {
+		t.Fatal("z 后按错键不应改变跟随,autoscroll 仍应为 true")
 	}
 }
 
@@ -145,7 +204,10 @@ func TestCtrlCThreeDestinations(t *testing.T) {
 
 	app2 := newTestApp()
 	app2.openSourcePicker(1)
-	app2.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	_, cmd2 := app2.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if cmd2 != nil {
+		t.Fatal("选择器内 C-c 不得返回命令(cmd==nil 是'不退出程序'的硬证据)")
+	}
 	if app2.sourcePickerMode {
 		t.Fatal("本地页 C-c 应关闭选择器")
 	}
@@ -156,5 +218,32 @@ func TestCtrlCThreeDestinations(t *testing.T) {
 	app3.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
 	if !app3.sourcePickerMode || app3.pickerK8sLevel != 0 {
 		t.Fatalf("K8s 页 C-c 应跳到 ctx 层: mode=%v level=%d", app3.sourcePickerMode, app3.pickerK8sLevel)
+	}
+
+	// SSH 新增主机态:同为非 K8s 页,C-c 关闭选择器且不退出。
+	SetSSHHosts([]string{"srv1"}, nil)
+	t.Cleanup(func() { SetSSHHosts(nil, nil) })
+	app4 := newTestApp()
+	app4.openSourcePicker(2)
+	app4.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	if app4.keyContext() != CtxPickSSHInput {
+		t.Fatalf("前置:应落在 SSH 新增主机态,实际 %v", app4.keyContext())
+	}
+	_, cmd4 := app4.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if cmd4 != nil || app4.sourcePickerMode {
+		t.Fatalf("SSH 新增主机态 C-c 应关闭选择器且无命令: mode=%v cmd=%v", app4.sourcePickerMode, cmd4)
+	}
+
+	// FRP 表单填值态:同为非 K8s 页,C-c 关闭选择器且不退出。
+	setupFRPStore(t, stcpConn("svc"))
+	app5 := newTestApp()
+	app5.openSourcePicker(3)
+	app5.pickerFRPLevel, app5.pickerFRPStep = 1, 1
+	if app5.keyContext() != CtxPickFRPForm {
+		t.Fatalf("前置:应落在 FRP 表单态,实际 %v", app5.keyContext())
+	}
+	_, cmd5 := app5.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if cmd5 != nil || app5.sourcePickerMode {
+		t.Fatalf("FRP 表单态 C-c 应关闭选择器且无命令: mode=%v cmd=%v", app5.sourcePickerMode, cmd5)
 	}
 }
