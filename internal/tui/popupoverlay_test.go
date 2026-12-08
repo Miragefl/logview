@@ -468,31 +468,32 @@ func TestPopupWidth(t *testing.T) {
 
 // 帮助弹窗高度受控:各尺寸下盒都不溢出日志区(底边框完整);能放下的分组尽量都留下,
 // 放不下时给提示;首组恰好填满预算时省略提示行;内容放不进双栏的宽度退回单栏。
-// keymap-registry 重定基:分组变为 常用(12 行)/导航(17)/搜索与过滤(11)/选择与复制(4)/
-// 标记与工具(10)/源与面板(10)/弹窗内(18,含 4 条宽度驱动续行),总高 82(旧 7 组约 60)。
-// 原 9 尺寸全部保留;"全部分组全显"的最小高度由 42 上移到 52(双栏两栏全显需预算 ≥42,
-// 即 vl ≥ 46),追加 {160,52} 钉住新基线;原 {80,21} 的"首组恰好填满"场景因首组高度
-// 13→12 不再触发,追加 {80,20} 钉住该不变量(vl=16、预算=首组高 12)。
+// keymap-registry 重定基:分组变为 常用(10 行)/导航(15)/搜索与过滤(11)/选择与复制(4)/
+// 标记与工具(8)/源与面板(8)/弹窗内(17,含 3 条宽度驱动续行),总 73。
+// 160×45 是 tui-tidy 建立的"帮助全显"验收口径,回归钉在矩阵第二行:内容预算 = vl-4 = 37,
+// k=3 两栏 36/37 全显(低信息量 Long 为此删并,见 keymap.go;"字段显示设置"清单行改名
+// "字段设置"后 63 列不再折行)。
 func TestHelpPopupFitsHeight(t *testing.T) {
 	// wantAll: 7 个分组须完整可见(以全表末行"路径直达"可见且无截断提示为准);
 	// wantTools: "C-c 退出"(源与面板组)须可见;wantHint: 须有截断提示;
 	// wantCommon: 盒身首个内容行以首组标题"常用"开头(极矮连首组都放不下时为 false,
 	// 此时该行是截断提示)。
-	// 切分记录(预算感知 helpSplitIndex,丢整组代价最小):160×52 → k=3 两栏全显;
-	// 160×42 / 160×40 → k=5(左 常用+导航,右 源与面板+弹窗内全显);
-	// 160×14 → k=2(左只剩提示,右保留最小的"选择与复制")。
+	// 切分记录(预算感知 helpSplitIndex,丢整组代价最小):160×45 → k=3 两栏全显
+	// (盒 41 恰为日志区高);160×52 → k=4 全显;160×42 / 160×40 → k=4 / k=2;
+	// 160×14 → k=3(左只剩提示,右保留最小的"选择与复制")。
 	cases := []struct {
 		w, h                         int
 		wantAll, wantTools, wantHint bool
 		wantCommon                   bool
 	}{
-		{160, 52, true, true, false, true},   // 双栏 k=3 两栏全显(上移后的全显基线:盒高 46 ≤ vl 48)
-		{160, 42, false, true, true, true},   // 双栏 k=5:左 常用+导航+提示,右 源与面板+弹窗内全显(盒 34 ≤ vl 38)
-		{160, 40, false, true, true, true},   // 同 160×42(盒 34 ≤ vl 36)
+		{160, 52, true, true, false, true},   // 双栏 k=4 全显(历史基线)
+		{160, 45, true, true, false, true},   // tui-tidy 验收口径:160×45 帮助全显(两栏 36/37 各 ≤ 预算 37,盒恰为日志区高)
+		{160, 42, false, true, true, true},   // 双栏 k=4:右 标记工具+源面板+弹窗内全显,左 kept 常用+导航+提示
+		{160, 40, false, true, true, true},   // 双栏 k=2:左 常用+导航全显,右 kept 到源面板(丢弹窗内)
 		{80, 40, false, false, true, true},   // 单栏:装不下(常用+导航后截断),有提示
 		{100, 24, false, false, true, true},  // 单栏重度截断:只留首组"常用",有提示
-		{80, 21, false, false, true, true},   // 单栏:首组 12 行放得下且剩 1 行放提示(盒 17 == vl)
-		{80, 20, false, false, false, true},  // 单栏首组恰好填满预算(12 == 12):省略提示行,盒恰为日志区高
+		{80, 21, false, false, true, true},   // 单栏:首组 10 行放得下且剩 3 行,有提示(盒 14 ≤ vl 17)
+		{80, 18, false, false, false, true},  // 单栏首组恰好填满预算(10 == 10):省略提示行,盒恰为日志区高
 		{100, 42, false, false, true, true},  // 100 列放不下完整双栏内容 → 退回单栏,不折行、不溢出
 		{160, 14, false, false, true, false}, // 极矮:连首组都放不下,左栏只剩提示,右栏保留首组("选择与复制"),盒仍完整
 		{160, 9, false, false, true, false},  // vl=5、预算 1:两栏都只剩提示,盒高 5 == vl
@@ -530,8 +531,8 @@ func TestHelpPopupFitsHeight(t *testing.T) {
 			t.Fatalf("%dx%d: 首组放不下时分隔线下应直接是截断提示,实际 %q", c.w, c.h, in3)
 		}
 		inside := stripANSI(app.View())
-		if c.w == 160 && c.h == 42 && !strings.Contains(in3, "源与面板") {
-			t.Fatalf("160x42: 右栏首个分组应为\"源与面板\"(切分点 k=5),实际 %q", in3)
+		if c.w == 160 && c.h == 42 && !strings.Contains(in3, "标记与工具") {
+			t.Fatalf("160x42: 右栏首个分组应为\"标记与工具\"(切分点 k=4,右栏全显),实际 %q", in3)
 		}
 		if c.wantAll && (!strings.Contains(inside, "路径直达") || strings.Contains(inside, "放大终端")) {
 			t.Fatalf("%dx%d: 应完整显示 7 个分组且无截断提示", c.w, c.h)

@@ -82,7 +82,7 @@ var popupHelpRows = []struct {
 }{
 	{"行详情", []popupPartSpec{{CtxDetail, "ctrl+j", false}, {CtxDetail, "y", false}, {CtxDetail, "esc", false}}},
 	{"导出", []popupPartSpec{{CtxExport, "enter", false}, {CtxExport, "left", false}, {CtxExport, "esc", false}}},
-	{"字段显示设置", []popupPartSpec{{CtxPanel, "ctrl+j", false}, {CtxPanel, "space", false}, {CtxPanel, "esc", false}}},
+	{"字段设置", []popupPartSpec{{CtxPanel, "ctrl+j", false}, {CtxPanel, "space", false}, {CtxPanel, "esc", false}}},
 	{"搜索弹窗", []popupPartSpec{{CtxSearch, "enter", false}, {CtxSearch, "tab", false}, {CtxSearch, "ctrl+r", false}, {CtxSearch, "ctrl+t", false}, {CtxSearch, "esc", false}}},
 	{"高亮 / 隐藏", []popupPartSpec{{CtxWords, "enter", false}, {CtxWords, "tab", false}, {CtxWords, "ctrl+j", false}, {CtxWords, "ctrl+d", false}, {CtxWords, "ctrl+r", false}}},
 	{"历史 / 时间片列表", []popupPartSpec{{CtxSearchHist, "up", false}, {CtxSearchHist, "enter", false}, {CtxSearchHist, "esc", false}}},
