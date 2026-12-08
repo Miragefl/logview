@@ -510,6 +510,17 @@ func keycapOf(c Ctx, key string) string {
 	return "?" + key
 }
 
+// hasPatternKey 触发键里是否含模式记号(<任意字符>/<数字>/<任意键>)。
+func hasPatternKey(keys []string) bool {
+	for _, k := range keys {
+		switch k {
+		case keyPatternAny, keyPatternDigit, keyPatternAnyKey:
+			return true
+		}
+	}
+	return false
+}
+
 // KeymapMarkdown 生成 README"TUI 全量键位表"折叠块的内容:
 // "#### 全局"一节(全局键)+ 按常量顺序每个界面一节;每节一张两列表,
 // 只列核心与进阶(TierHidden 不列——隐藏条目是闭合登记,不是用户按键)。
@@ -517,7 +528,8 @@ func keycapOf(c Ctx, key string) string {
 // (不用提示条的紧凑 Show:README 要的是全量,多键序列如 zt 原样);
 // 功能列取 Desc。全局键只在"全局"一节出现一次,各界面节取 keymap[c]
 // 本层登记的键,不并 bindings(c) 尾部的全局键(与帮助"只出现一次"同口径)。
-// keymapdoc 生成器与同步守卫测试共用本函数,
+// 例外:模式键条目的按键列直接渲染 Show(如"数字+移动键"),
+// 内部记号不给读者看。keymapdoc 生成器与同步守卫测试共用本函数,
 // 它是 README 键位表的单一事实源。
 func KeymapMarkdown() string {
 	var sb strings.Builder
@@ -528,6 +540,12 @@ func KeymapMarkdown() string {
 		sb.WriteString("|---|---|\n")
 		for _, b := range bs {
 			if b.Tier == TierHidden {
+				continue
+			}
+			// 模式键条目(<数字>/<任意字符>/<任意键>)是比对用内部记号,
+			// 按键列渲染它的 Show(如"数字+移动键"),不给读者露记号
+			if hasPatternKey(b.Keys) {
+				sb.WriteString("| " + b.Show + " | " + b.Desc + " |\n")
 				continue
 			}
 			keys := make([]string, 0, len(b.Keys))

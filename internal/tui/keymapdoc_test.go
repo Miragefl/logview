@@ -30,4 +30,10 @@ func TestKeymapMarkdownShape(t *testing.T) {
 			t.Errorf("生成块应含 %q:\n%s", want, md)
 		}
 	}
+	// 模式键是比对用内部记号,不给读者看:按键列渲染 Show,不露记号本身
+	for _, bad := range []string{keyPatternAny, keyPatternDigit, keyPatternAnyKey} {
+		if strings.Contains(md, bad) {
+			t.Errorf("生成块不应露出模式键内部记号 %q:\n%s", bad, md)
+		}
+	}
 }
