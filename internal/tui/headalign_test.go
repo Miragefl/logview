@@ -146,6 +146,18 @@ func TestDetailBudgetWithWideField(t *testing.T) {
 	if top < 0 || bottom < top || bottom-top+1 > app.visibleLines() {
 		t.Fatalf("超宽来源字段下行详情盒应完整落在日志区内(高 %d,%d..%d)", bottom-top+1, top, bottom)
 	}
+	// 续行:缩进 9 列(标签列 8 + 1)后接来源值的后续片段——钉住"字段值确实被折行"这一新行为
+	found := false
+	for _, l := range lines {
+		in := boxInterior(l)
+		rest := strings.TrimLeft(in, " ")
+		if len(in)-len(rest)-1 == 9 && strings.HasPrefix(rest, "s") { // 减去 PopupBoxStyle 的 1 列左 padding
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("超宽来源字段应折行,续行缩进 9 列后接值的后续片段")
+	}
 }
 
 // 折叠占位中文化:堆栈折叠行显示 (折叠 N 行),不再出现 (N lines)。

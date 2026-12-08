@@ -491,7 +491,7 @@ func TestCtxViewMixedNoFold(t *testing.T) {
 		t.Fatal("混入态应禁折叠查表")
 	}
 	view := stripANSI(app.View())
-	if strings.Contains(view, "折叠") {
+	if strings.Contains(view, "(折叠 ") {
 		t.Fatal("混入态渲染不得出现折叠占位 (折叠 N 行)")
 	}
 	// 4 行过滤行逐行可见(含窗口外的 Qux——插入式:过滤列表完整保留)
@@ -520,7 +520,7 @@ func TestCtxViewDetailOnCtxLine(t *testing.T) {
 	view := stripANSI(app.View())
 	// 详情面板 row 独有特征:L06 是 INFO,面板含 级别 INFO 行且不含 级别 ERROR 行
 	// (触发行 L05 是 ERROR;背景层只有日志行,无 "级别" 标签的面板行)。
-	// 标签列 padDisplayWidth(label, 8) 后 label 与值间隔 4 空格(tui-tidy Task 4)。
+	// 标签列 padDisplayWidth(label, 8) 后 label 与值间隔 5 空格(级别 4 列 + 补齐 4 + 间隔 1)。
 	if !strings.Contains(view, "级别     INFO") || strings.Contains(view, "级别     ERROR") {
 		t.Fatalf("详情面板应显示插入行 L06 本体(INFO), view=%q", view)
 	}
