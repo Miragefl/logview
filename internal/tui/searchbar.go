@@ -17,26 +17,13 @@ func (a *App) timeFeedback(q SearchQuery) string {
 }
 
 func (a *App) renderSearchBar() string {
+	// 搜索弹窗内已有输入行(含时间反馈),底部不再重复画一遍
 	if a.searchMode {
-		labels := []string{"搜索", "高亮", "隐藏"}
-		label := labels[a.searchTab]
-		input := a.activeSearchInput()
-		runes := []rune(*input.text)
-		pos := *input.cursor
-		if pos > len(runes) {
-			pos = len(runes)
-		}
-		before := string(runes[:pos])
-		after := string(runes[pos:])
-		if a.searchTab != 0 {
-			return fmt.Sprintf(" %s: %s█%s  [Esc取消] [Enter确认]", label, before, after)
-		}
-		q := parseSearchQuery(a.searchInput)
-		return fmt.Sprintf(" %s: %s█%s  [Esc取消] [Enter确认]%s", label, before, after, a.timeFeedback(q))
+		return ""
 	}
 	if a.searchInput != "" {
 		q := parseSearchQuery(a.searchInput)
-		return fmt.Sprintf(" 搜索: %s  [%d/%d匹配] [/修改] [Esc清除]%s",
+		return fmt.Sprintf(" 搜索: %s  [%d/%d匹配] [/修改]%s",
 			a.searchInput, a.searchMatchIdx, a.searchMatchCount, a.timeFeedback(q))
 	}
 	return ""

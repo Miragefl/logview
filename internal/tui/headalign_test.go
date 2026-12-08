@@ -58,6 +58,30 @@ func TestHeaderAlignsWithColumns(t *testing.T) {
 	}
 }
 
+// 程序提示行(切换/错误提示)不计入来源列宽采样。
+// (评审原稿用 newTestApp(),但其 helper 预灌 20 行 test-pod 已把列宽顶到 10,
+// 断言 ==4 恒假;改用裸 NewApp 不预灌任何行,从干净起点验证程序行排除。)
+func TestProgramLineNotSampled(t *testing.T) {
+	app := NewApp(&mockStream{}, nil, 1000, nil)
+	app.processLine(model.RawLine{Text: "-- 已切换到 x --", Source: programSource})
+	if app.sourceColW() != 4 {
+		t.Fatalf("程序行不应计入来源列宽,got %d", app.sourceColW())
+	}
+}
+
+// 换源/清屏后来源列宽回缩。
+func TestResetClearsSourceWidth(t *testing.T) {
+	app := newParsedTestApp()
+	app.processLine(model.RawLine{Text: "2026-05-15 09:27:01.130 [t] [abc] INFO  c.a.B - x", Source: "a-much-longer-source-label"})
+	if app.sourceColW() <= 10 {
+		t.Fatalf("采样后来源列宽应变宽,got %d", app.sourceColW())
+	}
+	app.resetViewState()
+	if app.sourceColW() != 4 {
+		t.Fatalf("resetViewState 后来源列宽应回缩到 4,got %d", app.sourceColW())
+	}
+}
+
 // rules.yaml fields[].width 显式配置来源列宽时优先于动态宽度。
 func TestSourceColumnConfigWins(t *testing.T) {
 	old, had := columnWidths[model.FieldSource]

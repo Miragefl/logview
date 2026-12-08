@@ -479,7 +479,7 @@ func (a *App) restartCurrentStream() tea.Cmd {
 
 // appendErrorLine 在日志流顶部插入一条本地错误提示行。
 func (a *App) appendErrorLine(msg string) {
-	raw := model.RawLine{Text: "ERROR " + msg, Source: "logview"}
+	raw := model.RawLine{Text: "ERROR " + msg, Source: programSource}
 	a.processLine(raw)
 	// SSH 密码认证失败 → 弹密码框重连
 	a.maybePromptSSHPassword(msg)
@@ -2594,9 +2594,9 @@ func (a *App) doExport() {
 }
 
 func (a *App) visibleLines() int {
-	// fixed lines: 上下边框 2 行;搜索/匹配栏仅搜索激活时占 1 行;plus footer
+	// fixed lines: 上下边框 2 行;搜索/匹配栏仅弹窗关闭且搜索生效时占 1 行;plus footer
 	fixed := 2
-	if a.searchMode || a.searchInput != "" {
+	if !a.searchMode && a.searchInput != "" {
 		fixed++
 	}
 	vl := a.height - fixed - a.footerHeight()
@@ -2712,12 +2712,14 @@ func (a *App) View() string {
 	frameLines = append(frameLines, a.frameBottom(" "+strings.Join(statsParts, " ─ ")+" "))
 
 	// 底部搜索/匹配栏只在搜索激活时出现，平时整行让给日志区
-	helpBar := a.renderFooter()
 	allLines := frameLines
 	if bar := a.renderSearchBar(); bar != "" {
 		allLines = append(allLines, lipgloss.NewStyle().MaxWidth(w).Render(bar))
 	}
-	allLines = append(allLines, helpBar)
+	// 页脚按行截断：窄终端下超宽行硬截不折行，避免顶歪整体布局
+	for _, l := range strings.Split(a.renderFooter(), "\n") {
+		allLines = append(allLines, lipgloss.NewStyle().MaxWidth(w).Render(l))
+	}
 	out := strings.Join(allLines, "\n")
 	// A2：标记列表浮层，右上叠加（非模态，不抢日志键）
 	if a.markListOpen {

@@ -254,23 +254,27 @@ func humanBytes(b uint64) string {
 	return fmt.Sprintf("%.1fGB", float64(b)/(1<<30))
 }
 
-// renderFooter 渲染底部：状态栏常驻 + 快捷键栏（showKeyHints 控制显隐）。
+// renderFooter 渲染底部：状态栏常驻 + 快捷键栏（showKeyHints 控制显隐，
+// 快捷键栏按终端宽度装配，保证 ? 帮助 可见且每行不超宽）。
 func (a *App) renderFooter() string {
-	status := a.joinHelpItems(a.statusItems())
+	status := joinHelpItems(a.statusItems())
 	if !a.showKeyHints {
 		if status == "" {
 			return HelpStyle.Render(" \\显示快捷键")
 		}
 		return status + "  " + HelpStyle.Render("\\显示快捷键")
 	}
-	hints := a.joinHelpItems(a.shortcutItems())
+	hints := fitHelpItems(a.shortcutItems(), a.width)
+	if hints == "" {
+		return status
+	}
 	if status == "" {
 		return hints
 	}
 	return status + "\n" + hints
 }
 
-func (a *App) joinHelpItems(items []helpItem) string {
+func joinHelpItems(items []helpItem) string {
 	var parts []string
 	for _, it := range items {
 		if it.key == "" {
@@ -280,6 +284,58 @@ func (a *App) joinHelpItems(items []helpItem) string {
 		}
 	}
 	return strings.Join(parts, "  ")
+}
+
+// fitHelpItems 按显示宽度装配提示条：key 含 ? 的帮助项保证保留，装不下的项
+// 从该处截断（不跳过保留后面的项）。规则：帮助项之前的项按原序累加（首项无间隔，
+// 其后每项 +2 间隔），同时为帮助项预留 帮助项宽+2；遇第一个装不下即停；随后追加
+// 帮助项（按构造必装得下）；其后的项继续按原序累加（不再预留），同样遇装不下即停。
+func fitHelpItems(items []helpItem, w int) string {
+	helpIdx := -1
+	for i, it := range items {
+		if strings.Contains(it.key, "?") {
+			helpIdx = i
+			break
+		}
+	}
+	itemW := func(it helpItem) int { return displayWidth(it.key + " " + it.desc) }
+	reserve := 0
+	if helpIdx >= 0 {
+		reserve = itemW(items[helpIdx]) + 2
+	}
+	var kept []helpItem
+	used := 0
+	add := func(it helpItem) bool {
+		need := used + itemW(it)
+		if len(kept) > 0 {
+			need += 2 // 间隔
+		}
+		if need+reserve > w {
+			return false
+		}
+		used = need
+		kept = append(kept, it)
+		return true
+	}
+	for i := 0; i < helpIdx; i++ { // 帮助项之前的项（含预留）
+		if !add(items[i]) {
+			break
+		}
+	}
+	if helpIdx >= 0 { // 帮助项（预留已保证装得下）
+		used += itemW(items[helpIdx])
+		if len(kept) > 0 {
+			used += 2
+		}
+		kept = append(kept, items[helpIdx])
+	}
+	reserve = 0 // 帮助项之后的项不再预留
+	for i := helpIdx + 1; i < len(items); i++ {
+		if !add(items[i]) {
+			break
+		}
+	}
+	return joinHelpItems(kept)
 }
 
 // footerHeight 返回底部占用行数（状态栏 + 可选快捷键栏）。

@@ -35,18 +35,28 @@ func (a *App) buildSearchPopup() []string {
 	return a.popupBox(content.String())
 }
 
+// searchInputLines 搜索分区的输入行 + 可选的时间反馈行(时间条件随输入留在弹窗内,
+// 底部搜索栏在弹窗态不再重复)。
+func (a *App) searchInputLines() string {
+	s := a.inputLine(a.searchInput, a.searchCursor, "输入搜索词，支持 field:value AND/OR") + "\n"
+	if fb := strings.TrimSpace(a.timeFeedback(parseSearchQuery(a.searchInput))); fb != "" {
+		s += fb + "\n"
+	}
+	return s
+}
+
 func (a *App) renderSearchSection(content *strings.Builder) {
 	if a.timePresetMode {
 		a.renderTimePresetList(content)
-		content.WriteString(a.inputLine(a.searchInput, a.searchCursor, "输入搜索词，支持 field:value AND/OR") + "\n")
+		content.WriteString(a.searchInputLines())
 		return
 	}
 	if a.searchHistMode {
 		a.renderSearchHistoryList(content)
-		content.WriteString(a.inputLine(a.searchInput, a.searchCursor, "输入搜索词，支持 field:value AND/OR") + "\n")
+		content.WriteString(a.searchInputLines())
 		return
 	}
-	content.WriteString(a.inputLine(a.searchInput, a.searchCursor, "输入搜索词，支持 field:value AND/OR") + "\n")
+	content.WriteString(a.searchInputLines())
 }
 
 // renderSearchHistoryList 渲染历史列表（搜索=最新在上；高亮/隐藏=高频在上），最多 8 行，光标跟随滚动。

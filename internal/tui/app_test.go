@@ -151,8 +151,9 @@ func TestSearchDialogPopup(t *testing.T) {
 		t.Fatal("searchMode should be true after pressing /")
 	}
 	view := app.View()
-	if !strings.Contains(view, "搜索:") {
-		t.Error("search dialog should show '搜索:' when in search mode")
+	// 搜索输入行已移入弹窗(tui-tidy):弹窗含输入占位;Esc 提示沉底部快捷键栏
+	if !strings.Contains(view, "输入搜索词") {
+		t.Error("search dialog should show input line when in search mode")
 	}
 	if !strings.Contains(view, "Esc") {
 		t.Error("search dialog should show Esc hint")
