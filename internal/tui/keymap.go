@@ -140,7 +140,7 @@ type Binding struct {
 var keymap = map[Ctx][]Binding{
 	CtxMain: {
 		// —— 核心:提示条 6 项(顺序即提示条顺序)——
-		{Keys: []string{"/", "f"}, Desc: "搜索", Long: "自动带入光标处的词或选区", Tier: TierCore, Group: "搜索与过滤"},
+		{Keys: []string{"/", "f"}, Show: "/", Desc: "搜索", Long: "自动带入光标处的词或选区", Tier: TierCore, Group: "搜索与过滤"},
 		{Keys: []string{"o", "q"}, Show: "o", Desc: "切换源", Long: "选择器内再按 q 关闭", Tier: TierCore, Group: "源与面板"},
 		{Keys: []string{"E", "W", "I", "D", "A"}, Desc: "级别过滤", Long: "E 仅 ERROR · W +WARN · I INFO 及以上 · D 全部 · A 取消", Tier: TierCore, Group: "日志级别"},
 		{Keys: []string{"d"}, Desc: "行详情", Long: "完整字段 + 消息全文 + 原始行", Tier: TierCore, Group: "源与面板"},
