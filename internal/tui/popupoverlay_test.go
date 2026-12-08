@@ -353,6 +353,17 @@ func TestExportFailureAfterPath(t *testing.T) {
 	if ip < 0 || ie < 0 || ip > ie {
 		t.Fatalf("导出失败提示应在路径行之后:\n%s", v)
 	}
+	// 宽终端:整条失败原因可见(Go 错误串的原因在末尾)
+	if !strings.Contains(v, "导出失败: permission denied") {
+		t.Fatalf("宽终端应显示完整失败原因:\n%s", v)
+	}
+	// 窄终端:失败行被截断但不超宽
+	app.width = 60
+	for i, l := range strings.Split(stripANSI(app.View()), "\n") {
+		if displayWidth(l) > 60 {
+			t.Fatalf("窄终端第 %d 行超宽 %d", i, displayWidth(l))
+		}
+	}
 }
 
 // 行详情面板有高度预算:长消息折行后总行数超过日志区时,盒不溢出(底边框完整),末行提示省略行数。

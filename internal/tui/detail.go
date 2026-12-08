@@ -56,7 +56,7 @@ func (a *App) buildDetailPanel(vl int) []string {
 	line := lines[a.cursor]
 
 	// message/raw 的 wrap 依赖盒宽：先按下限/封顶定宽,再按该宽拼正文
-	// (正文各行宽恒 ≤ boxW-6,无需再按内容校宽)
+	// (正文各行宽 ≤ max(inner, 20)+2;经 a.width-6 封顶后,再次调用 popupWidth 恒等于首次结果)
 	boxW := a.popupWidth(0, 60)
 	inner := boxW - 8 // padding/边框/缩进预留
 	if inner < 20 {
