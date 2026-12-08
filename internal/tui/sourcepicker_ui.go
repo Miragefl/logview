@@ -1588,9 +1588,16 @@ func hlByHits(text string, hits []int, base lipgloss.Style) string {
 	return b.String()
 }
 
-// keptRunes text 按显示宽 w 截断后保留的原文字符数(不含 … 尾)。
+// keptRunes text 按显示宽 w 截断(尾串 …)后保留的原文字符数(不含 … 尾)。
+// 与调用点的真实截断 Truncate(text, w, "…") 同口径:它先扣掉尾串 1 列再截,所以按带 … 的
+// 截断结果数、再去掉尾串那 1 个字符;用空尾串去数会多 1——命中恰好落在被 … 顶替的那一格时,
+// hlByHits 会把 … 染成命中色。
 func keptRunes(text string, w int) int {
-	return len([]rune(runewidth.Truncate(text, w, "")))
+	cut := runewidth.Truncate(text, w, "…")
+	if cut == text { // 未触发截断
+		return len([]rune(text))
+	}
+	return len([]rune(cut)) - 1 // 截断串 = 保留段 + "…"
 }
 
 // cutHits 丢弃落在第 kept 个字符及之后的命中下标(那些字符已被截掉,无法也不该高亮)。

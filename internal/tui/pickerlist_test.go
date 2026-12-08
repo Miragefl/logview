@@ -234,7 +234,7 @@ func TestFRPListColumnStableUnderFilter(t *testing.T) {
 	assertTypeCol(t, filtered, unfiltered[0])
 }
 
-// 别名截断后的高亮:命中落在保留段内照常高亮;落在被截掉的尾部不高亮,但行保留、列不乱。
+// 别名截断后的高亮:命中落在保留段内照常高亮;落在被截掉的尾部(含被 … 顶替的那一格)不高亮,但行保留、列不乱。
 func TestFRPListHighlightSurvivesTruncation(t *testing.T) {
 	c := stcpConn("svc")
 	c.Name, c.Alias = "long", "abcdefghijklmnopqrstuvwxy" // 25 列,截到 24(23 字母 + …)
@@ -256,6 +256,47 @@ func TestFRPListHighlightSurvivesTruncation(t *testing.T) {
 		t.Fatalf("被截掉的命中不应高亮,got %q", stripANSI(raw))
 	}
 	assertTypeCol(t, frpTypeCols(stripANSI(raw)), 1+6+24+2)
+	app.pickerDirFilter = "x" // 第 24 个字母:恰好是被 … 顶替的那一格
+	raw = app.View()
+	if strings.Contains(raw, FilterHitStyle.Render("…")) {
+		t.Fatalf("命中落在被 … 顶替的格子上时 … 不应染成命中色,got %q", stripANSI(raw))
+	}
+	assertTypeCol(t, frpTypeCols(stripANSI(raw)), 1+6+24+2)
+}
+
+// keptRunes 与真实截断(尾串 …)同口径:保留数不含 …,也不含被 … 顶替的那一格;未截断按原长。
+func TestKeptRunes(t *testing.T) {
+	cases := []struct {
+		text string
+		w    int
+		want int
+	}{
+		{"abcdefghijklmnopqrstuvwxy", 24, 23}, // 25 字母截到 24 列:23 个 + …
+		{strings.Repeat("长", 13), 24, 11},     // 中文 2 列:11 个(22 列)+ …
+		{"abc", 24, 3},                        // 未触发截断
+		{"", 24, 0},
+	}
+	for _, c := range cases {
+		if got := keptRunes(c.text, c.w); got != c.want {
+			t.Fatalf("keptRunes(%q, %d) = %d, want %d", c.text, c.w, got, c.want)
+		}
+	}
+}
+
+// 参数列截断的同一缺陷:命中恰好落在被 … 顶替的那一格时,参数列的 … 不染命中色;保留段内的命中照常高亮。
+func TestCandidateSecondaryEllipsisNotHighlighted(t *testing.T) {
+	old := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.ANSI256)
+	defer lipgloss.SetColorProfile(old)
+	cands := []sourceCandidate{{label: "ab", value: "ab", secondary: "0123456789abcdef"}}
+	// maxRowW=20:colW=2,avail=20-6-2-2=10 → 参数列保留 9 格 + …;过滤词 "9" 命中下标 9,正是 … 那一格
+	if raw := renderCandidateList(cands, 0, nil, 8, "9", 20); strings.Contains(raw, FilterHitStyle.Render("…")) {
+		t.Fatalf("… 不应染成命中色,got %q", stripANSI(raw))
+	}
+	// 对照:下标 8 在保留段内,照常高亮
+	if raw := renderCandidateList(cands, 0, nil, 8, "8", 20); !strings.Contains(raw, FilterHitStyle.Render("8")) {
+		t.Fatalf("保留段内的命中应高亮,got %q", stripANSI(raw))
+	}
 }
 
 // borderedOf 统计 View 里带左右双边框(┃…┃)的弹窗行数。
