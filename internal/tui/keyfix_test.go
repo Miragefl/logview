@@ -58,3 +58,47 @@ func TestPickerFormSpaceAndQLiteral(t *testing.T) {
 		t.Fatalf("新增主机输入应为 %q,实际 %q", "my hostq", app.pickerHostInput)
 	}
 }
+
+// ===== F4 z 后按错键透传 =====
+
+// z 后按错键:序列取消、该键照常生效、跟随不受影响(与 y 序列、fview 相同)。
+func TestZWrongKeyPassThrough(t *testing.T) {
+	app := newTestApp()
+	pressKey(app, 'z')
+	pressKey(app, '?')
+	if !app.helpMode {
+		t.Fatal("z 后按 ? 应打开帮助(错键透传)")
+	}
+}
+
+// z 后按错键不改变跟随状态(修复前任何第二键都会关掉 autoscroll)。
+func TestZWrongKeyKeepsFollow(t *testing.T) {
+	app := newTestApp()
+	before := app.autoscroll
+	pressKey(app, 'z')
+	pressKey(app, 'x')
+	if app.autoscroll != before {
+		t.Fatalf("z 后按错键不应改变跟随: %v → %v", before, app.autoscroll)
+	}
+}
+
+// 数字打断 z 序列的既有逻辑保持:z 3 j 累积 count 下移 3 行。
+func TestZDigitStillBreaksSequence(t *testing.T) {
+	app := newTestApp()
+	for _, r := range "z3j" {
+		pressKey(app, r)
+	}
+	if app.cursor != 3 {
+		t.Fatalf("z 3 j 应下移 3 行,cursor=%d", app.cursor)
+	}
+}
+
+// y 序列的错键透传为既有行为,作对照不被 F4 波及。
+func TestYPrefixStillPassThrough(t *testing.T) {
+	app := newTestApp()
+	pressKey(app, 'y')
+	pressKey(app, '?')
+	if !app.helpMode {
+		t.Fatal("y 后按 ? 应打开帮助(透传)")
+	}
+}

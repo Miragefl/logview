@@ -2036,15 +2036,28 @@ func (a *App) handlePendingKey(msg tea.KeyMsg) bool {
 	}
 	switch a.pendingKey {
 	case "z":
+		// zt/zz/zb:设锚点并关跟随、消费该键。其余键清序列并透传(与 y 序列
+		// 同款,vim 手感不弹提示)——错键不再误关 autoscroll,数字打断的既有
+		// 逻辑在本 switch 之前,保持不动。
 		switch key {
 		case "t":
 			a.scrollAnchor = 1
+			a.autoscroll = false
+			a.pendingKey = ""
+			return true
 		case "z":
 			a.scrollAnchor = 2
+			a.autoscroll = false
+			a.pendingKey = ""
+			return true
 		case "b":
 			a.scrollAnchor = 3
+			a.autoscroll = false
+			a.pendingKey = ""
+			return true
 		}
-		a.autoscroll = false
+		a.pendingKey = ""
+		return false
 	case "y":
 		// vim-copy y 序列:yy=复制当前行;其他键透传(清 pending 返回 false,
 		// 键继续走主 switch,vim 手感不弹提示)
