@@ -447,7 +447,7 @@ func TestCtxViewRebuildAnchor(t *testing.T) {
 }
 
 // 回归:混入态禁折叠——stGroups 是 filteredView 坐标,混入视图按混合列表索引查表会错位,
-// 曾把快照行误渲染成 (N lines) 占位并吞行;混入态必须逐行显示。
+// 曾把快照行误渲染成 (折叠 N 行) 占位并吞行;混入态必须逐行显示。
 // 插入式语义下混合列表=完整过滤列表(含窗口外命中行 Qux),无未命中行落在窗口内 → 4 行全 dim=false。
 // 换向后上侧窗口由 - 触发(cursor=2,窗口 [0,2) 全命中)。
 func TestCtxViewMixedNoFold(t *testing.T) {
@@ -491,8 +491,8 @@ func TestCtxViewMixedNoFold(t *testing.T) {
 		t.Fatal("混入态应禁折叠查表")
 	}
 	view := stripANSI(app.View())
-	if strings.Contains(view, "lines) [e") {
-		t.Fatal("混入态渲染不得出现折叠占位 (N lines)")
+	if strings.Contains(view, "折叠") {
+		t.Fatal("混入态渲染不得出现折叠占位 (折叠 N 行)")
 	}
 	// 4 行过滤行逐行可见(含窗口外的 Qux——插入式:过滤列表完整保留)
 	for _, want := range []string{"boom", "Bar.run", "Baz.call", "Qux.work"} {
@@ -518,10 +518,10 @@ func TestCtxViewDetailOnCtxLine(t *testing.T) {
 		t.Fatal("混入态 d 应打开详情")
 	}
 	view := stripANSI(app.View())
-	// 详情面板 row 独有特征:L06 是 INFO,面板含 level INFO 行且不含 level ERROR 行
-	// (触发行 L05 是 ERROR;背景层只有日志行,无 "level" 标签的面板行)。
+	// 详情面板 row 独有特征:L06 是 INFO,面板含 级别 INFO 行且不含 级别 ERROR 行
+	// (触发行 L05 是 ERROR;背景层只有日志行,无 "级别" 标签的面板行)。
 	// 标签列 padDisplayWidth(label, 8) 后 label 与值间隔 4 空格(tui-tidy Task 4)。
-	if !strings.Contains(view, "level    INFO") || strings.Contains(view, "level    ERROR") {
+	if !strings.Contains(view, "级别     INFO") || strings.Contains(view, "级别     ERROR") {
 		t.Fatalf("详情面板应显示插入行 L06 本体(INFO), view=%q", view)
 	}
 	if len(app.ctxLines) == 0 {

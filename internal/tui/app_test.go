@@ -407,7 +407,7 @@ func TestDetailPanel(t *testing.T) {
 		t.Fatal("d 应进入详情面板")
 	}
 	view := stripANSI(app.View())
-	for _, want := range []string{"time", "level", "thread", "traceId", "logger", "message", "raw", "http-nio-80-exec-3"} {
+	for _, want := range []string{"时间", "级别", "线程", "Trace", "Logger", "消息", "原始行", "http-nio-80-exec-3"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("详情面板应包含 %q", want)
 		}

@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/Miragefl/logview/internal/model"
+	"github.com/Miragefl/logview/testutil"
 )
 
 // 表头各列与数据列严格对齐:用真实 java-logback 解析器(newParsedTestApp),
@@ -96,5 +98,75 @@ func TestSourceColumnConfigWins(t *testing.T) {
 	app := newTestApp()
 	if app.colWidth(model.FieldSource) != 16 {
 		t.Fatalf("显式配置的来源列宽应优先,got %d", app.colWidth(model.FieldSource))
+	}
+}
+
+// 字段设置面板与行详情使用表头同款中文名;详情不再出现英文字段标签。
+func TestUnifiedFieldNames(t *testing.T) {
+	app := newParsedTestApp() // 真实解析器:行详情才有 时间/级别/线程/Trace/Logger 各行
+	app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'F'}})
+	v := stripANSI(app.View())
+	for _, want := range []string{"时间", "来源", "级别", "消息"} {
+		if !strings.Contains(v, want) {
+			t.Fatalf("字段设置面板应显示中文名 %q", want)
+		}
+	}
+	if strings.Contains(v, "traceId") {
+		t.Fatal("字段设置面板不应再显示英文字段名 traceId")
+	}
+
+	app.Update(tea.KeyMsg{Type: tea.KeyEscape})
+	app.cursor = 0
+	app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	v = stripANSI(app.View())
+	for _, want := range []string{"时间", "级别", "来源", "线程", "Trace", "Logger", "消息", "原始行"} {
+		if !strings.Contains(v, want) {
+			t.Fatalf("行详情应含中文名 %q", want)
+		}
+	}
+	for _, l := range strings.Split(v, "\n") {
+		in := strings.TrimSpace(boxInterior(l))
+		for _, bad := range []string{"time ", "level ", "source ", "thread ", "traceId ", "logger ", "message", "raw"} {
+			if strings.HasPrefix(in, bad) {
+				t.Fatalf("行详情标签应为中文,实际 %q", in)
+			}
+		}
+	}
+}
+
+// 行详情高度预算对超宽字段值同样成立:字段值比盒宽还长时折行计入预算,盒不溢出、底边框完整。
+func TestDetailBudgetWithWideField(t *testing.T) {
+	app := newParsedTestApp()
+	app.width, app.height = 80, 30
+	app.processLine(model.RawLine{Text: "2026-05-15 09:27:01.130 [t] [abc] INFO  c.a.B - x", Source: strings.Repeat("s", 120)})
+	app.cursor = len(app.viewLines()) - 1
+	app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	lines := strings.Split(stripANSI(app.View()), "\n")
+	top, bottom := popupLinesIdx(lines)
+	if top < 0 || bottom < top || bottom-top+1 > app.visibleLines() {
+		t.Fatalf("超宽来源字段下行详情盒应完整落在日志区内(高 %d,%d..%d)", bottom-top+1, top, bottom)
+	}
+}
+
+// 折叠占位中文化:堆栈折叠行显示 (折叠 N 行),不再出现 (N lines)。
+func TestFoldedPlaceholderChinese(t *testing.T) {
+	app := newTestApp()
+	for _, l := range testutil.JavaLogbackLines() {
+		app.processLine(model.RawLine{Text: l, Source: "app"})
+	}
+	// JavaLogbackLines 的帧行带 logback 前缀,检测器认不出(Message=整行文本),
+	// 其 NPE 行只能成单行空组;追加未解析的 组首+纯栈帧(TestViewSlideWindowStackGroups
+	// 同款形态)构成真正可折叠的组
+	for _, l := range []string{
+		"java.lang.NullPointerException",
+		"\tat com.example.App.run(App.java:42)",
+		"\tat com.example.App.process(App.java:10)",
+	} {
+		app.processLine(model.RawLine{Text: l, Source: "app"})
+	}
+	app.processBatch(nil) // 触发 DetectAppend:processLine 不做堆栈检测
+	v := stripANSI(app.View())
+	if !strings.Contains(v, "(折叠 ") || strings.Contains(v, " lines)") {
+		t.Fatalf("折叠占位应为 (折叠 N 行):\n%s", v)
 	}
 }

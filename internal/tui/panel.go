@@ -21,7 +21,7 @@ func (a *App) renderFieldsPanel() string {
 			prefix = SelArrowStyle.Render("▶ ")
 			nameStyle = SelArrowStyle
 		}
-		items = append(items, prefix+" "+cb+" "+nameStyle.Render(string(f)))
+		items = append(items, prefix+" "+cb+" "+nameStyle.Render(headerLabel(f)))
 	}
 	return strings.Join(items, "\n")
 }

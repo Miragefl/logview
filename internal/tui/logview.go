@@ -96,7 +96,7 @@ func (a *App) buildLogLines(vl int) []string {
 			if a.expanded[g.Start] {
 				hint = "C-e收起"
 			}
-			lines = append(lines, FoldedStyle.Render(fmt.Sprintf("  (%d lines) [%s]", g.End-g.Start, hint)))
+			lines = append(lines, FoldedStyle.Render(fmt.Sprintf("  (折叠 %d 行) [%s]", g.End-g.Start, hint)))
 		} else if g == nil {
 			// vim-copy(Final Review I3):字符选区行强制 wrap 不截断——所见即所选
 			// (普通路径 renderLine 被 MaxWidth 截断丢尾,选区尾部不可见)
@@ -203,7 +203,7 @@ func (a *App) buildWrapLines(vl int) []string {
 			if a.expanded[g.Start] {
 				hint = "C-e收起"
 			}
-			lines = append(lines, FoldedStyle.Render(fmt.Sprintf("  (%d lines) [%s]", g.End-g.Start, hint)))
+			lines = append(lines, FoldedStyle.Render(fmt.Sprintf("  (折叠 %d 行) [%s]", g.End-g.Start, hint)))
 			if len(lines) >= vl {
 				break
 			}
@@ -250,7 +250,7 @@ func (a *App) buildWrapLines(vl int) []string {
 
 // foldedGroup 返回 viewLines 第 lineIdx 行所属的折叠堆栈组(组首行不折叠;已展开 nil)。
 // 混入态(ctxLines 非空)一律返回 nil:混入视图显示原始快照行,索引是快照坐标,
-// 而 stGroups 是 filteredView 坐标——错位查表会把快照行误渲染成 (N lines) 占位
+// 而 stGroups 是 filteredView 坐标——错位查表会把快照行误渲染成 (折叠 N 行) 占位
 // 并吞掉组内后续行,故混入态禁折叠。
 func (a *App) foldedGroup(lineIdx int) *stacktrace.Group {
 	if len(a.ctxLines) > 0 {
@@ -372,7 +372,8 @@ func (a *App) visualStartFrom(cursor, n int) int {
 	return 0
 }
 
-// headerLabels 表头显示名（技术名词保留英文）。
+// headerLabels 字段显示名(表头/字段设置面板/行详情共用一套,技术名词保留英文)。
+// raw 非解析字段(不进 AllFields),仅行详情的原始行段使用。
 var headerLabels = map[model.Field]string{
 	model.FieldTime:    "时间",
 	model.FieldLevel:   "级别",
@@ -381,21 +382,26 @@ var headerLabels = map[model.Field]string{
 	model.FieldTraceID: "Trace",
 	model.FieldLogger:  "Logger",
 	model.FieldMessage: "消息",
+	model.Field("raw"): "原始行",
 }
 
-// renderHeaderLine 渲染表头行：跟随字段可见性，列宽与数据列严格对齐
-// （来源列经 a.colWidth 取会话内动态宽，与数据行 sourceLabel 补齐宽度一致）。
+// headerLabel 字段显示名:查 headerLabels,未登记字段(如 rules.yaml 自定义字段)回落原名。
+func headerLabel(f model.Field) string {
+	if label, ok := headerLabels[f]; ok {
+		return label
+	}
+	return string(f)
+}
+
+// renderHeaderLine 渲染表头行:跟随字段可见性,列宽与数据列严格对齐
+// (来源列经 a.colWidth 取会话内动态宽,与数据行 sourceLabel 补齐宽度一致)。
 func (a *App) renderHeaderLine() string {
 	var parts []string
 	for _, f := range model.AllFields {
 		if !a.fieldMask.IsVisible(f) {
 			continue
 		}
-		label, ok := headerLabels[f]
-		if !ok {
-			label = string(f)
-		}
-		styled := DetailDimStyle.Render(label)
+		styled := DetailDimStyle.Render(headerLabel(f))
 		w := a.colWidth(f)
 		if f == model.FieldLevel {
 			w = 5

@@ -63,37 +63,52 @@ func (a *App) buildDetailPanel(vl int) []string {
 	}
 
 	var content strings.Builder
+	// row 字段行:标签列定宽 8 + 值;值超宽时按值列宽折行,续行缩进到标签列之后
+	// (8+1 列,与值列对齐)——每行都落在盒内,lipgloss 不再二次硬折,Task 4 的高度
+	// 预算按渲染后的实际行数成立(tui-tidy 复审遗留)。
 	row := func(label, val string) {
-		content.WriteString(DetailLabelStyle.Render(padDisplayWidth(label, 8)) + " " + DetailValueStyle.Render(val) + "\n")
+		vw := inner - 9 // 值列宽 = 盒内宽 - 标签列 8 - 间隔空格 1
+		if vw < 1 {
+			vw = 1
+		}
+		labelCol := DetailLabelStyle.Render(padDisplayWidth(label, 8))
+		indent := strings.Repeat(" ", 9)
+		for i, wl := range wrapAnsiText(val, vw) {
+			if i == 0 {
+				content.WriteString(labelCol + " " + DetailValueStyle.Render(wl) + "\n")
+			} else {
+				content.WriteString(indent + DetailValueStyle.Render(wl) + "\n")
+			}
+		}
 	}
 	if !line.Time().IsZero() {
-		row("time", line.Time().Format("2006-01-02 15:04:05.000"))
+		row(headerLabel(model.FieldTime), line.Time().Format("2006-01-02 15:04:05.000"))
 	}
 	if line.Level() != "" {
-		row("level", line.Level())
+		row(headerLabel(model.FieldLevel), line.Level())
 	}
 	if line.Raw.Source != "" {
-		row("source", line.Raw.Source)
+		row(headerLabel(model.FieldSource), line.Raw.Source)
 	}
 	if line.Thread() != "" {
-		row("thread", line.Thread())
+		row(headerLabel(model.FieldThread), line.Thread())
 	}
 	if line.TraceID() != "" {
-		row("traceId", line.TraceID())
+		row(headerLabel(model.FieldTraceID), line.TraceID())
 	}
 	if line.Logger() != "" {
-		row("logger", line.Logger())
+		row(headerLabel(model.FieldLogger), line.Logger())
 	}
 
 	msg := lineMsg(line)
 	if p := prettyPrintJSON(msg); p != msg {
 		msg = p // JSON 消息自动美化缩进
 	}
-	content.WriteString(DetailLabelStyle.Render("message") + "\n")
+	content.WriteString(DetailLabelStyle.Render(headerLabel(model.FieldMessage)) + "\n")
 	for _, wl := range wrapAnsiText(msg, inner) {
 		content.WriteString("  " + DetailValueStyle.Render(wl) + "\n")
 	}
-	content.WriteString(DetailLabelStyle.Render("raw") + "\n")
+	content.WriteString(DetailLabelStyle.Render(headerLabel(model.Field("raw"))) + "\n")
 	for _, wl := range wrapAnsiText(line.Raw.Text, inner) {
 		content.WriteString("  " + DetailDimStyle.Render(wl) + "\n")
 	}
@@ -112,7 +127,8 @@ func (a *App) buildDetailPanel(vl int) []string {
 	}
 	body := strings.Join(rows, "\n")
 
-	// 字段值可能超出预估宽（字段行不 wrap）：按实际内容再定一次宽（封顶内生效）
+	// 盒宽按实际内容再定一次（封顶内生效）：字段行折行、message/raw 缩进 2 后各逻辑行
+	// ≤ inner+2，一般维持初始宽；标题更宽或极窄终端时兜底。
 	boxW = a.popupWidth(max(popupContentMax(body), displayWidth(" 行详情 ")), 60)
 	box := renderPopupBox(popupChrome("行详情", boxW)+body, boxW)
 	return a.overlayToVL(box, vl, true)
