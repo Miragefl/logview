@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -307,10 +308,66 @@ func TestModalPopupDimsWholeArea(t *testing.T) {
 	if r1 := strings.Split(app.View(), "\n")[1]; strings.Contains(r1, infoFG) {
 		t.Fatalf("模态弹窗应把盒外的日志行也调暗: %q", stripANSI(r1))
 	}
+	// 模态:盒下方的日志行同样被调暗
+	rawLines := strings.Split(app.View(), "\n")
+	if _, bottom := popupLinesIdx(strings.Split(stripANSI(app.View()), "\n")); bottom > 0 && bottom+1 < len(rawLines) {
+		if rb := rawLines[bottom+1]; strings.Contains(rb, infoFG) {
+			t.Fatalf("模态弹窗应把盒下方的日志行也调暗: %q", stripANSI(rb))
+		}
+	}
 	app2 := newApp()
 	app2.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}}) // 搜索:盒外的行保留原色
 	if r1 := strings.Split(app2.View(), "\n")[1]; !strings.Contains(r1, infoFG) {
 		t.Fatalf("搜索弹窗不应调暗盒外的日志行: %q", stripANSI(r1))
+	}
+}
+
+// 编码确认正文在宽终端下只占一行(wrap 宽 = 盒内宽 = 全文宽,不折),盒内不再有 y/n 提示。
+func TestEncConfirmSingleLine(t *testing.T) {
+	app := newTestApp()
+	app.width = 160
+	app.encConfirming = true
+	app.encPending = encoding.EncGBK
+	app.encPendingBytes = 1 << 20
+	lines := strings.Split(stripANSI(app.View()), "\n")
+	top, bottom := popupLinesIdx(lines)
+	if top < 0 || bottom-top != 4 { // 顶边框 / 标题 / 分隔线 / 正文 1 行 / 底边框
+		t.Fatalf("编码确认正文应只有 1 行(盒高 5),实际盒高 %d:\n%s", bottom-top+1, stripANSI(app.View()))
+	}
+	if body := boxInterior(lines[top+3]); !strings.Contains(body, "继续?") || strings.Contains(body, "y 继续") {
+		t.Fatalf("正文应一行写完且不含 y/n 提示,实际 %q", body)
+	}
+}
+
+// 导出失败提示在路径行之后(与旧版顺序一致)。
+func TestExportFailureAfterPath(t *testing.T) {
+	app := newTestApp()
+	app.width = 160
+	app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
+	app.exportState.Done = true
+	app.exportState.Err = errors.New("permission denied")
+	v := stripANSI(app.View())
+	ip, ie := strings.Index(v, "路径:"), strings.Index(v, "导出失败")
+	if ip < 0 || ie < 0 || ip > ie {
+		t.Fatalf("导出失败提示应在路径行之后:\n%s", v)
+	}
+}
+
+// 行详情面板有高度预算:长消息折行后总行数超过日志区时,盒不溢出(底边框完整),末行提示省略行数。
+func TestDetailPanelFitsHeight(t *testing.T) {
+	app := newTestApp()
+	app.width, app.height = 160, 30
+	app.processLine(model.RawLine{Text: strings.Repeat("long message ", 200), Source: "app"})
+	app.cursor = len(app.viewLines()) - 1
+	app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	lines := strings.Split(stripANSI(app.View()), "\n")
+	top, bottom := popupLinesIdx(lines)
+	vl := app.visibleLines()
+	if top < 0 || bottom < top || bottom-top+1 > vl {
+		t.Fatalf("行详情盒高 %d 超过日志区 %d(底边框被截)", bottom-top+1, vl)
+	}
+	if !strings.Contains(boxInterior(lines[bottom-1]), "未显示") {
+		t.Fatalf("截断时末行应有省略提示,实际 %q", boxInterior(lines[bottom-1]))
 	}
 }
 

@@ -947,18 +947,16 @@ func (a *App) buildEncPopup(vl int) []string {
 	return a.overlayToVL(box, vl, true)
 }
 
-// buildEncConfirm 大存量切换确认层：统一 chrome（标题"确认切换"）+ 一段说明文案
-// （超盒内宽时 wrap）；y/n 键位提示沉底部栏，盒内不印。
+// buildEncConfirm 大存量切换确认层：弹窗盒（标题"确认切换" + 通栏分隔线）+ 一段说明
+// 文案。wrap 宽用盒内宽 boxW-2（未封顶时 boxW=全文宽+2，文案恰好一行不折；封顶时才
+// 折满盒内宽）。盒身紧凑无空行（正文单行问答，盒高钉 5）；y/n 键位提示沉底部栏。
 func (a *App) buildEncConfirm(vl int) []string {
 	text := " 切换到 " + strings.ToUpper(a.encPending.String()) +
 		" 将重转全部已载入日志(约 " + humanBytes(uint64(a.encPendingBytes)) +
 		",大文件短暂卡顿),继续?"
 	boxW := a.popupWidth(max(displayWidth(text), displayWidth(" 确认切换 ")), 56)
-	var body []string
-	for _, wl := range wrapAnsiText(text, boxW-4) { // 盒内正文可用宽（boxW-2）再留余量
-		body = append(body, wl)
-	}
-	box := renderPopupBox(popupChrome("确认切换", boxW)+strings.Join(body, "\n"), boxW)
+	body := strings.Join(wrapAnsiText(text, boxW-2), "\n")
+	box := renderPopupBox(popupChromeCompact("确认切换", boxW)+body, boxW)
 	return a.overlayToVL(box, vl, true)
 }
 

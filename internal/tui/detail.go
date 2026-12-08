@@ -3,6 +3,7 @@ package tui
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -97,8 +98,21 @@ func (a *App) buildDetailPanel(vl int) []string {
 		content.WriteString("  " + DetailDimStyle.Render(wl) + "\n")
 	}
 
+	// 高度预算：正文行数 ≤ vl-5（标题+分隔线+空行+上下边框；不足 4 取 4），保证盒高
+	// 不超过日志区、底边框完整。超出时保留前面的行、丢弃剩余行，末尾追加暗色省略提示。
+	rows := strings.Split(strings.TrimRight(content.String(), "\n"), "\n")
+	budget := vl - 5
+	if budget < 4 {
+		budget = 4
+	}
+	if len(rows) > budget {
+		dropped := len(rows) - budget + 1
+		rows = append(rows[:budget-1:budget-1],
+			DetailDimStyle.Render(fmt.Sprintf("(其余 %d 行未显示)", dropped)))
+	}
+	body := strings.Join(rows, "\n")
+
 	// 字段值可能超出预估宽（字段行不 wrap）：按实际内容再定一次宽（封顶内生效）
-	body := content.String()
 	boxW = a.popupWidth(max(popupContentMax(body), displayWidth(" 行详情 ")), 60)
 	box := renderPopupBox(popupChrome("行详情", boxW)+body, boxW)
 	return a.overlayToVL(box, vl, true)
