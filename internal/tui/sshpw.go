@@ -10,7 +10,8 @@ import (
 // SSH 密码认证流程：SSHSource 失败且 stderr 含 Permission denied 时，
 // 在日志流插入提示行并展开密码输入框；Enter 后带密码重建 SSHSource 热切换。
 
-// handleSSHPwKeys 密码框按键：Enter 重连 / Esc 取消。
+// handleSSHPwKeys 密码框按键:Enter 重连 / Esc 取消,其余进输入框编辑;
+// 编辑键不认的键(up/down/tab 等)标记为未处理(闭合扫描用)。
 func (a *App) handleSSHPwKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	input := inputRef{&a.sshPwInput, &a.sshPwCursor}
 	switch msg.Type {
@@ -19,7 +20,12 @@ func (a *App) handleSSHPwKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyEnter:
 		return a, a.confirmSSHPw()
 	default:
-		input.handleEditKeys(msg)
+		handled, _ := input.handleEditKeys(msg)
+		// 输入框编辑不消费的键(up/down/pgup 等游离键):密码框不提供(规则1);
+		// 编辑键即使空输入/光标在边界也返回已消费(数据边界,规则3 不标)
+		if !handled {
+			a.markUnhandled()
+		}
 	}
 	return a, nil
 }

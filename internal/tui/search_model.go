@@ -228,7 +228,8 @@ func (a *App) handleSearchKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		a.searchDebounceTok++
 		a.searchWordIdx = 0
 	default:
-		if _, changed := input.handleEditKeys(msg); changed && a.searchTab == 0 {
+		handled, changed := input.handleEditKeys(msg)
+		if changed && a.searchTab == 0 {
 			a.chunkTok++ // 输入已变,作废在途分帧刷新(其查询条件已过期)
 			if msg.String() == " " {
 				// 词边界立即过滤(用户敲完一个词),并作废在途防抖
@@ -242,12 +243,19 @@ func (a *App) handleSearchKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				return a, a.scheduleSearchDebounce()
 			}
 		}
+		if handled {
+			// 输入框已消费(words 分区字符输入、空输入的 backspace/delete 等数据边界):
+			// 分区专属键 switch 不需要再看,也不算未处理
+			return a, nil
+		}
 		switch msg.String() {
 		case "ctrl+t":
 			// 时间快捷片（仅搜索分区）
 			if a.searchTab == 0 {
 				a.timePresetMode = !a.timePresetMode
 				a.timePresetCursor = 0
+			} else {
+				a.markUnhandled() // 高亮/隐藏分区不提供 C-t(规则2:分区守卫,D6)
 			}
 		case "ctrl+j":
 			// keybind-unify-r2 B2：tab1/2 词表导航（fview WordsPopup 同款）
@@ -255,18 +263,24 @@ func (a *App) handleSearchKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				if a.searchWordIdx < len(a.searchWords())-1 {
 					a.searchWordIdx++
 				}
+			} else {
+				a.markUnhandled() // 搜索分区不提供词表导航(规则2:分区守卫,D6)
 			}
 		case "ctrl+k":
 			if a.searchTab == 1 || a.searchTab == 2 {
 				if a.searchWordIdx > 0 {
 					a.searchWordIdx--
 				}
+			} else {
+				a.markUnhandled() // 搜索分区不提供词表导航(规则2:分区守卫,D6)
 			}
 		case "ctrl+d":
 			// keybind-unify-r2 B2：删词表光标词（历史态 C-d 由 handleSearchHistKeys
 			// 接管=无操作，fview WordsPopup 历史态不删同款）
 			if a.searchTab == 1 || a.searchTab == 2 {
 				a.deleteSearchWord()
+			} else {
+				a.markUnhandled() // 搜索分区不提供删词(规则2:分区守卫,D6)
 			}
 		case "ctrl+r":
 			// 打开当前分区历史列表(搜索=时序;高亮/隐藏=当前源词频快照)
@@ -281,6 +295,11 @@ func (a *App) handleSearchKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				a.searchHistMode = true
 				a.searchHistCursor = 0
 			}
+			// 历史为空时不打开:数据边界(规则3),不算未处理
+		default:
+			// 输入框与分区专属键都不提供(up/down/pgup 等游离键):本分区不提供
+			// (规则1:兜底;能到这里 handled 必为 false,输入框没消费)
+			a.markUnhandled()
 		}
 	}
 	return a, nil
@@ -339,20 +358,27 @@ func (a *App) handleSearchHistKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		switch string(msg.Runes) {
 		case "j", "k":
 			// 导航统一 C-j/C-k：裸 j/k 退役，列表内不移动、不关闭
+			a.markUnhandled() // 裸键退役=刻意无动作(规则2,D6)
 		default:
 			// 其他字符：关闭列表，按正常逻辑进入搜索框
 			a.searchHistMode = false
-			return a.handleSearchKeys(msg)
+			m, cmd := a.handleSearchKeys(msg)
+			a.keyUnhandled = false // 关列表转发本身是已登记动作(<任意键>),下游分区再落空不算本层的未处理
+			return m, cmd
 		}
 	case tea.KeyCtrlR:
 		// 列表内再按 ctrl+r：无操作（避免误关）
+		a.markUnhandled() // 刻意无动作(规则2,D6)
 	case tea.KeyCtrlD:
 		// 列表内 ctrl+d：无操作（Final Review I1——default 关列表转发会误删词表词；
 		// fview WordsPopup 历史态 navIdx 语义：C-d 只在非历史态删词）
+		a.markUnhandled() // 刻意无动作(规则2,D6)
 	default:
 		// 其他未识别键（Tab 等）：关闭列表，回正常搜索处理
 		a.searchHistMode = false
-		return a.handleSearchKeys(msg)
+		m, cmd := a.handleSearchKeys(msg)
+		a.keyUnhandled = false // 关列表转发本身是已登记动作(<任意键>),下游分区再落空不算本层的未处理
+		return m, cmd
 	}
 	return a, nil
 }

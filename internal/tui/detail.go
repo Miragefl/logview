@@ -28,6 +28,9 @@ func (a *App) handleDetailKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "y":
 		a.yankLines(a.cursor, a.cursor)
+	default:
+		// 详情面板不提供该键(规则1:switch 兜底)
+		a.markUnhandled()
 	}
 	return a, nil
 }

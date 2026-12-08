@@ -247,6 +247,11 @@ type App struct {
 
 	bookmarks   map[uint64]bool
 	bookmarkSeq []uint64
+
+	// keyUnhandled 当前按键未被本界面处理(键位闭合扫描用):Update 每收到
+	// KeyMsg 先清零,处理函数在"这个界面不提供这个键"的路径调 markUnhandled
+	// 置位;测试比对"实际生效的键"与键位表登记的键(设计稿 5.6 三条规则)。
+	keyUnhandled bool
 }
 
 type ExportState struct {
@@ -538,6 +543,10 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case recomputeChunkMsg:
 		return a, a.handleRecomputeChunk(msg)
 	case tea.KeyMsg:
+		// 未处理标记先清零:本键是否"没被处理"只看本次分发(闭合扫描的判定基础;
+		// 置于全局 ctrl+c 判断之前——非选择器界面按 ctrl+c 走 shutdown,标志保持
+		// false 即"已处理")
+		a.keyUnhandled = false
 		// tui-picker-unify:picker 态 C-c 放行进 picker(K8s 直达 ctx 层,fview 面板
 		// 同款"面板内消费");picker 外 ctrl+c 退出终端惯例不变
 		if msg.String() == "ctrl+c" && !a.sourcePickerMode {
@@ -649,6 +658,11 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	return a, nil
 }
+
+// markUnhandled 标记当前按键未被本界面处理:闭合扫描据此把该键排除出
+// "实际生效"集合。只应由各按键处理函数在"这个界面不提供这个键"的分支调用
+// (switch 兜底 default、层/分区/步骤守卫挡回处;数据边界不标,见设计稿 5.6)。
+func (a *App) markUnhandled() { a.keyUnhandled = true }
 
 func (a *App) processBatch(lines []model.RawLine) {
 	// 2026-10-12 解析并行化:大文件加载(--all 数百万行)的 CPU 大头是逐行正则
@@ -882,6 +896,9 @@ func (a *App) handleEncPopupKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return a, a.applyEncoding(encPopupItems[a.encIdx].enc)
 	case "esc", "q":
 		a.encPopup = false
+	default:
+		// 字符集弹窗不提供该键(规则1:switch 兜底)
+		a.markUnhandled()
 	}
 	return a, nil
 }
@@ -893,6 +910,9 @@ func (a *App) handleEncConfirmKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return a, a.confirmEncoding()
 	case "n", "N", "esc", "q":
 		a.cancelEncoding()
+	default:
+		// 确认层只认 y/Y/Enter 与 n/N/Esc/q(规则1:switch 兜底)
+		a.markUnhandled()
 	}
 	return a, nil
 }
@@ -1477,6 +1497,9 @@ func (a *App) handlePanelKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "enter", " ":
 		field := model.AllFields[a.fieldCursor]
 		a.fieldMask.Toggle(field)
+	default:
+		// 字段设置面板不提供该键(规则1:switch 兜底)
+		a.markUnhandled()
 	}
 	return a, nil
 }
@@ -1733,6 +1756,7 @@ func (a *App) handleCtxInputKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		a.yankMsg = ""
 		a.buildCtxLines(before, n)
 	case tea.KeyRunes:
+		handled := false
 		for _, r := range msg.Runes {
 			if r == '+' || r == '-' {
 				// 第二个符号:混入态即关闭(--/++ 任一符号),纯输入态等价取消
@@ -1743,7 +1767,12 @@ func (a *App) handleCtxInputKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			if r >= '0' && r <= '9' {
 				a.ctxInput += string(r)
+				handled = true
 			}
+		}
+		if !handled {
+			// 字母等非数字字符:混入输入态只收数字与 +/- 符号(规则2:守卫挡回)
+			a.markUnhandled()
 		}
 		// 提示里的键帽取自键位表(keymap-registry),与帮助同源;三处装配同款
 		a.yankMsg = "上下文 " + a.ctxInput + " (" + keycapOf(CtxCtxInput, "enter") + " 确认/" + keycapOf(CtxCtxInput, "esc") + " 取消)"
@@ -1752,6 +1781,9 @@ func (a *App) handleCtxInputKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			a.ctxInput = a.ctxInput[:len(a.ctxInput)-1]
 			a.yankMsg = "上下文 " + a.ctxInput + " (" + keycapOf(CtxCtxInput, "enter") + " 确认/" + keycapOf(CtxCtxInput, "esc") + " 取消)"
 		}
+	default:
+		// 数字输入态的其他编辑键/导航键一概不提供(规则1:switch 兜底)
+		a.markUnhandled()
 	}
 	return a, nil
 }
@@ -1937,16 +1969,25 @@ func (a *App) handleNormalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			return a, nil
 		}
+		a.markUnhandled() // 列表关着主界面不提供 Enter(规则2:刻意无绑定,D6)
 	case "ctrl+j":
 		// A2：标记列表导航（fview 同款：列表关着=被吞无动作）
-		if a.markListOpen && a.markIdx < len(a.markListRows())-1 {
-			a.markIdx++
+		if a.markListOpen {
+			if a.markIdx < len(a.markListRows())-1 {
+				a.markIdx++
+			}
+			return a, nil
 		}
+		a.markUnhandled() // 列表关着主界面不提供 C-j(规则2:刻意无绑定,D6)
 		return a, nil
 	case "ctrl+k":
-		if a.markListOpen && a.markIdx > 0 {
-			a.markIdx--
+		if a.markListOpen {
+			if a.markIdx > 0 {
+				a.markIdx--
+			}
+			return a, nil
 		}
+		a.markUnhandled() // 列表关着主界面不提供 C-k(规则2:刻意无绑定,D6)
 		return a, nil
 	case "z":
 		a.pendingKey = "z"
@@ -1972,6 +2013,11 @@ func (a *App) handleNormalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			a.ctxInput = msg.String()
 			a.yankMsg = "上下文 " + a.ctxInput + " (" + keycapOf(CtxCtxInput, "enter") + " 确认/" + keycapOf(CtxCtxInput, "esc") + " 取消)"
 		}
+	default:
+		// 主 switch 兜底:这个字符/键不在主界面键位里(规则1)。
+		// 标记必须放这里——上面多数 case 做完动作会落到函数末尾的 return,
+		// 放函数末尾会把已处理的键误标。
+		a.markUnhandled()
 	}
 	return a, nil
 }
@@ -2383,6 +2429,9 @@ func (a *App) handleVisualKeys(msg tea.KeyMsg, n int) (tea.Model, tea.Cmd) {
 		a.moveCursorCol(MotionFirstNonBlank)
 	case "$":
 		a.moveCursorCol(MotionEnd)
+	default:
+		// 可视选择不提供该键(规则1:switch 兜底;数字前缀在上游 count 分支已消化)
+		a.markUnhandled()
 	}
 	return a, nil
 }
@@ -2555,6 +2604,9 @@ func (a *App) handleExportKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "enter":
 		a.doExport()
+	default:
+		// 导出弹窗不提供该键(规则1:switch 兜底)
+		a.markUnhandled()
 	}
 	return a, nil
 }
@@ -2782,7 +2834,9 @@ func (a *App) yankLines(start, end int) {
 	a.visualMode = false
 }
 
-func copyToClipboard(text string) error {
+// copyToClipboard 剪贴板写入,包级变量以便测试替换替身(闭合扫描每键一次
+// 复制动作,不替换会覆盖真实剪贴板;生产行为不变,调用点照旧)。
+var copyToClipboard = func(text string) error {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":

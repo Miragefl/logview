@@ -180,6 +180,12 @@ func (a *App) filteredSSHCands() []sourceCandidate {
 	return items
 }
 
+// frpFormFilling FRP 表单填值态(第一步选类型之外):纯输入框,无候选列表渲染,
+// 移动键无处生效(闭合扫描的规则2 守卫判定用)。
+func (a *App) frpFormFilling() bool {
+	return a.sourceTab == 3 && a.pickerFRPLevel == 1 && a.pickerFRPStep > 0
+}
+
 // pickerBreadcrumbCtx 面包屑显示的 context：已选 context 或当前 context（缓存一次）。
 func (a *App) pickerBreadcrumbCtx() string {
 	if a.pickerKubeCtx != "" {
@@ -224,11 +230,19 @@ func (a *App) handleSourcePickerKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		a.sourceTab = a.cycleSourceTab(-1)
 		return a, a.pickerTabEnterCmd()
 	case tea.KeyUp:
+		if a.frpFormFilling() {
+			a.markUnhandled() // FRP 填表单步不渲染候选列表,↑ 无处移动(规则2)
+			return a, nil
+		}
 		if a.pickerCursor > 0 {
 			a.pickerCursor--
 		}
 		return a, nil
 	case tea.KeyDown:
+		if a.frpFormFilling() {
+			a.markUnhandled() // FRP 填表单步不渲染候选列表,↓ 无处移动(规则2)
+			return a, nil
+		}
 		if a.pickerCursor < len(cands)-1 {
 			a.pickerCursor++
 		}
@@ -244,13 +258,20 @@ func (a *App) handleSourcePickerKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyEnter:
 		return a, a.pickerEnter()
 	case tea.KeyCtrlJ:
-		// 所有层：C-j 下移（与方向键/Down 等效）
+		// 所有层：C-j 下移（与方向键/Down 等效）；FRP 填表单步不渲染列表则无动作
+		if a.frpFormFilling() {
+			a.markUnhandled() // 规则2
+			return a, nil
+		}
 		if a.pickerCursor < len(cands)-1 {
 			a.pickerCursor++
 		}
 		return a, nil
 	case tea.KeyCtrlK:
-		// 所有层：C-k 上移（与方向键/Up 等效）
+		if a.frpFormFilling() {
+			a.markUnhandled() // FRP 填表单步不渲染候选列表,C-k 无处移动(规则2)
+			return a, nil
+		}
 		if a.pickerCursor > 0 {
 			a.pickerCursor--
 		}
@@ -263,7 +284,11 @@ func (a *App) handleSourcePickerKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			return a, nil
 		}
-		return a, a.pickerDeleteFRP(cands)
+		if a.sourceTab == 3 && a.pickerFRPLevel == 0 {
+			return a, a.pickerDeleteFRP(cands)
+		}
+		a.markUnhandled() // 仅 SSH 主机列表与 FRP L0 提供 C-d,其余层不适用(规则2)
+		return a, nil
 	case tea.KeyCtrlE: // tui-picker-unify:C-e 编辑(FRP 回填表单;SSH 无 store 搁置)
 		if a.sourceTab == 3 && a.pickerFRPLevel == 0 {
 			a.pickerEditFRP(cands)
@@ -297,7 +322,9 @@ func (a *App) handleSourcePickerKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			a.pickerK8sLevel = 0
 			a.pickerDirFilter = ""
 			a.pickerCursor = 0
+			return a, nil
 		}
+		a.markUnhandled() // 非 K8s tab 的 C-c 无动作(选择器外已被 Update 顶层拦截;F7 关闭行为待行为修复任务)
 		return a, nil
 	case tea.KeyCtrlN:
 		if a.sourceTab == 0 && a.pickerKubeCtx != "" {
@@ -308,7 +335,9 @@ func (a *App) handleSourcePickerKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				a.pickerLoading = true
 				return a, fetchK8sNamespacesCmd(a.pickerKubeCtx)
 			}
+			return a, nil
 		}
+		a.markUnhandled() // 仅 K8s 且已选 context 提供 C-n,其余层/未选 context 不适用(规则2)
 		return a, nil
 	case tea.KeyCtrlH:
 		// 目录浏览层 C-h 回上级（keybind-unify-r2 B1，fview BrowseDialog 同款）：
@@ -320,8 +349,10 @@ func (a *App) handleSourcePickerKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if cmd, handled := a.pickerBackspace(); handled {
 				return a, cmd
 			}
-			return a, nil
+			return a, nil // 已在顶层(本地根/起始目录):数据边界,不算未处理
 		}
+		a.markUnhandled() // 仅目录浏览层提供 C-h 回上级,其余层不适用(规则2)
+		return a, nil
 	case tea.KeySpace:
 		// K8s 资源层多选
 		if a.sourceTab == 0 && a.pickerK8sLevel == 2 && a.pickerCursor < len(cands) {
@@ -357,7 +388,7 @@ func (a *App) handleSourcePickerKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	input := a.pickerInputRef()
 	if input.text != nil {
 		before := *input.text
-		input.handleEditKeys(msg)
+		handled, _ := input.handleEditKeys(msg)
 		// 过滤词从非空变空（删完/C-u）：光标归 0（../ 等导航项回到首位）
 		if before != "" && *input.text == "" {
 			a.pickerCursor = 0
@@ -366,6 +397,12 @@ func (a *App) handleSourcePickerKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		// 输入改变列表后收敛光标到可见范围
 		if n := len(a.visiblePickerCandidates()); a.pickerCursor >= n {
 			a.pickerCursor = max(0, n-1)
+		}
+		// 输入框编辑不消费的键(up/down/pgup/ctrl+b 等游离键,msg.Type 未被上面
+		// 的 case 命中才会落到这里)→ 本层不提供(规则1:兜底;编辑键族在数据
+		// 边界也算已消费,见 handleEditKeys)
+		if !handled {
+			a.markUnhandled()
 		}
 	}
 	return a, nil

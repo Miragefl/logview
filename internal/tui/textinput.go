@@ -71,7 +71,8 @@ func (t inputRef) clamp() {
 }
 
 // handleEditKeys 处理所有输入框共通的编辑键（退格/插入/移动/删除/清空/空格）。
-// 返回 handled=是否已消费该键，changed=键是否修改了文本内容。
+// 返回 handled=是否已消费该键（移动/编辑键即使处于行首行尾等数据边界也视为
+// 消费——闭合扫描据此不算"未处理"），changed=键是否修改了文本内容。
 func (t inputRef) handleEditKeys(msg tea.KeyMsg) (handled, changed bool) {
 	switch msg.Type {
 	case tea.KeyBackspace:
@@ -88,12 +89,16 @@ func (t inputRef) handleEditKeys(msg tea.KeyMsg) (handled, changed bool) {
 		switch msg.String() {
 		case "left":
 			t.moveLeft()
+			return true, false
 		case "right":
 			t.moveRight()
+			return true, false
 		case "home", "ctrl+a":
 			t.home()
+			return true, false
 		case "end", "ctrl+e":
 			t.end()
+			return true, false
 		case "delete":
 			before := *t.text
 			t.deleteForward()

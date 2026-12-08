@@ -63,15 +63,21 @@ func (a *App) handleTimePresetKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		switch string(msg.Runes) {
 		case "j", "k":
 			// 导航统一 C-j/C-k：裸 j/k 退役，列表内不移动、不关闭
+			a.markUnhandled() // 裸键退役=刻意无动作(规则2,D6)
 		default:
 			a.timePresetMode = false
-			return a.handleSearchKeys(msg)
+			m, cmd := a.handleSearchKeys(msg)
+			a.keyUnhandled = false // 关列表转发本身是已登记动作(<任意键>),下游分区再落空不算本层的未处理
+			return m, cmd
 		}
 	case tea.KeyCtrlT:
 		// 列表内再按 C-t：无操作（避免误关）
+		a.markUnhandled() // 刻意无动作(规则2,D6)
 	default:
 		a.timePresetMode = false
-		return a.handleSearchKeys(msg)
+		m, cmd := a.handleSearchKeys(msg)
+		a.keyUnhandled = false // 关列表转发本身是已登记动作(<任意键>),下游分区再落空不算本层的未处理
+		return m, cmd
 	}
 	return a, nil
 }

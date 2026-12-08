@@ -307,6 +307,8 @@ var keymap = map[Ctx][]Binding{
 		{Keys: []string{"enter"}, Desc: "保存", Tier: TierCore},
 		{Keys: []string{"esc"}, Desc: "取消", Tier: TierCore},
 		{Keys: []string{"tab", "shift+tab"}, Show: "Tab", Desc: "切换类别", Tier: TierCore},
+		// 表单态下方仍渲染主机候选列表,移动键生效(附录出入:设计稿 A.6 未列,登记为隐藏)
+		{Keys: []string{"ctrl+j", "ctrl+k", "down", "up"}, Show: "C-j/C-k", Desc: "移动主机候选", Tier: TierHidden},
 		{Keys: []string{keyPatternAny}, Desc: "输入", Tier: TierHidden},
 		{Keys: []string{"left", "right", "ctrl+a", "ctrl+e", "ctrl+u", "backspace", "delete", "home", "end"}, Desc: "编辑输入", Tier: TierHidden},
 	},
