@@ -26,7 +26,6 @@ type App struct {
 	stream     stream.LogStream
 	parsers    *parser.AutoDetect
 	buffer     *buffer.RingBuffer
-	keymap     KeyMap
 	fieldAlias map[string]string // custom field -> standard field mapping
 
 	cancelFunc context.CancelFunc
@@ -289,7 +288,6 @@ func NewApp(src stream.LogStream, parsers *parser.AutoDetect, bufSize int, hides
 		parsers:        parsers,
 		buffer:         buffer.NewRingBuffer(bufSize),
 		bufSize:        bufSize,
-		keymap:         DefaultKeyMap(),
 		fieldMask:      fm,
 		fieldFocus:     -1, // message 域(tui-word-field;0 是合法栏索引不可作默认)
 		fieldAlias:     overrideFieldAlias,
