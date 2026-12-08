@@ -260,7 +260,7 @@ func (a *App) handleSourcePickerKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyCtrlJ:
 		// 所有层：C-j 下移（与方向键/Down 等效）；FRP 填表单步不渲染列表则无动作
 		if a.frpFormFilling() {
-			a.markUnhandled() // 规则2
+			a.markUnhandled() // FRP 填表单步不渲染候选列表,C-j 无处移动;离开该步的所有出口都会重置光标(规则2)
 			return a, nil
 		}
 		if a.pickerCursor < len(cands)-1 {
@@ -352,10 +352,12 @@ func (a *App) handleSourcePickerKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if cmd, handled := a.pickerBackspace(); handled {
 				return a, cmd
 			}
-			return a, nil // 已在顶层(本地根/起始目录):数据边界,不算未处理
+			// 已在顶层(本地根/起始目录)不算未处理:pickerBackspace 进函数即
+			// 清词并把光标归零,是有动作的,并非撞数据边界
+			return a, nil
 		}
-		a.markUnhandled() // 仅目录浏览层提供 C-h 回上级,其余层不适用(规则2)
-		return a, nil
+		// 其余层自然落空到函数尾部输入框编辑段:C-h 不是编辑键,由该段
+		// !handled 的兜底标记统一打标(与编辑段共用光标收敛路径)
 	case tea.KeySpace:
 		// K8s 资源层:Space 勾选光标候选(可多选)。层守卫与数据边界分开——
 		// 候选为空是数据边界(规则3):空格确实是这一层的键,只是没有可勾选的
