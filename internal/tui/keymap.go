@@ -192,7 +192,7 @@ var keymap = map[Ctx][]Binding{
 		// 混入数字输入:字母被忽略,数字输入由 <数字> 声明
 		{Keys: []string{"enter"}, Desc: "生效", Tier: TierCore},
 		{Keys: []string{"esc"}, Desc: "取消", Tier: TierCore},
-		{Keys: []string{keyPatternDigit}, Show: "数字", Desc: "前后各显示的行数(默认 5,上限 1000)", Tier: TierCore},
+		{Keys: []string{keyPatternDigit}, Show: "数字", Desc: "行数,默认 5,上限 1000", Tier: TierCore},
 		{Keys: []string{"+", "-"}, Desc: "再按一次关闭混入", Tier: TierAdv},
 		{Keys: []string{"backspace"}, Desc: "删一位", Tier: TierAdv},
 	},
