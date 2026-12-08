@@ -1514,7 +1514,6 @@ func renderCandidateListMark(cands []sourceCandidate, cursor int, current, filte
 			prefix = SelArrowStyle.Render("▶ ")
 			labelStyle = SelArrowStyle // 光标行文字高亮（橙色粗体，与 ▶ 同色系）
 		}
-		// ★ 固定槽位：不常用行留两列空格，名字起始列不因常用与否偏移
 		mark := "  "
 		if cands[i].value == current {
 			mark = DetailLabelStyle.Render("✓ ")
@@ -1550,6 +1549,68 @@ func hlLabel(label, filter string, base lipgloss.Style) string {
 	return b.String()
 }
 
+// columnHits 拆列命中定位(picker-align 最终评审):过滤谓词按 label+"  "+secondary 的拼接串匹配,
+// 命中可能横跨两列——对拼接串只算一次 matchPositions,再按落点拆成两列各自的 rune 下标
+// (相对各列文本;两列分别调 hlLabel 会让跨段词整行无高亮)。空词返回两个空切片。
+func columnHits(label, secondary, filter string) (lab, sec []int) {
+	nl := len([]rune(label))
+	for _, p := range matchPositions(label+"  "+secondary, filter) {
+		switch {
+		case p < nl:
+			lab = append(lab, p)
+		case p >= nl+2: // 跳过列间两个空格
+			sec = append(sec, p-nl-2)
+		}
+	}
+	return lab, sec
+}
+
+// hlByHits 按命中 rune 下标把 text 切段渲染:命中段 FilterHitStyle,其余 base,相邻同态合并;
+// 无命中整体 base(与 hlLabel 的不命中/空词行为一致)。
+func hlByHits(text string, hits []int, base lipgloss.Style) string {
+	if len(hits) == 0 {
+		return base.Render(text)
+	}
+	tr := []rune(text)
+	flag := make([]bool, len(tr))
+	for _, h := range hits {
+		if h >= 0 && h < len(tr) {
+			flag[h] = true
+		}
+	}
+	var b strings.Builder
+	for i := 0; i < len(tr); {
+		j := i + 1
+		for j < len(tr) && flag[j] == flag[i] {
+			j++
+		}
+		seg := string(tr[i:j])
+		if flag[i] {
+			b.WriteString(FilterHitStyle.Render(seg))
+		} else {
+			b.WriteString(base.Render(seg))
+		}
+		i = j
+	}
+	return b.String()
+}
+
+// keptRunes text 按显示宽 w 截断后保留的原文字符数(不含 … 尾)。
+func keptRunes(text string, w int) int {
+	return len([]rune(runewidth.Truncate(text, w, "")))
+}
+
+// cutHits 丢弃落在第 kept 个字符及之后的命中下标(那些字符已被截掉,无法也不该高亮)。
+func cutHits(hits []int, kept int) []int {
+	out := make([]int, 0, len(hits))
+	for _, h := range hits {
+		if h < kept {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
 // candidateLabelStyle 目录（"xxx/" 后缀）用蓝色与文件区分，增强弹窗层次。
 func candidateLabelStyle(label string) lipgloss.Style {
 	if strings.HasSuffix(label, "/") || label == "../" {
@@ -1560,27 +1621,37 @@ func candidateLabelStyle(label string) lipgloss.Style {
 
 // renderCandidateList 渲染候选列表（可滚动窗口，勾选态仅 k8s 多选用；常用项开 ★ 槽位）。
 // 行语法 = 光标(2)+★(2)+✓(2)+label；任一候选带 secondary 时启用三列（picker-align）：
-// label 列按全部候选（含未入窗口行，列宽不随滚动跳动）的最宽显示宽定宽，上限 24，
-// 超长截断加 … 再补齐空格；其后两空格 + 暗色参数列（DetailDimStyle，过滤命中段仍 FilterHitStyle）。
+// label 列宽 colW 优先取候选自带的列表级提示（FRP 由数据层按未过滤全集预计算，
+// 打过滤词时列不跳），0=按全部候选（含未入窗口行，列宽不随滚动跳动）的最宽显示宽求、
+// 上限 24，超长截断加 … 再补齐空格；其后两空格 + 暗色参数列（DetailDimStyle，过滤命中段仍 FilterHitStyle）。
 // maxRowW>0（调用点传终端宽-8：弹窗总宽 boxW+2 不得超主界面内容区 cw=termW-4，
 // 即 boxW ≤ termW-6、行宽 ≤ termW-8，超宽右框会被 MaxWidth 裁掉）且 槽位6+colW+间隔2+参数宽
-// 超出时，参数列按 avail=maxRowW-6-colW-2 截断加 …（avail<4 放不下整段则置空）；≤0 不截断。
+// 超出时，参数列按 avail=maxRowW-6-colW-2 截断加 …（avail<4 时连"…+残字符"都无信息量，
+// 参数列置空）；≤0 不截断。
 func renderCandidateList(cands []sourceCandidate, cursor int, checked map[string]bool, maxRows int, filter string, maxRowW int) string {
 	var b strings.Builder
 	start, end := scrollWindow(len(cands), cursor, maxRows)
-	// 三列定宽（picker-align）：colW 取全部候选的最宽 label，封顶 24
+	// 三列定宽（picker-align）：colW 优先用候选自带的列表级提示（FRP 数据层按未过滤
+	// 全集预计算）；0=无提示，按全部候选的最宽 label 求，封顶 24
 	anySecondary := false
-	colW := 0
-	for _, c := range cands {
-		if w := displayWidth(c.label); w > colW {
-			colW = w
+	var colW int
+	if len(cands) > 0 {
+		colW = cands[0].colW
+	}
+	if colW == 0 {
+		for _, c := range cands {
+			if w := displayWidth(c.label); w > colW {
+				colW = w
+			}
 		}
+		if colW > 24 {
+			colW = 24
+		}
+	}
+	for _, c := range cands {
 		if c.secondary != "" {
 			anySecondary = true
 		}
-	}
-	if colW > 24 {
-		colW = 24
 	}
 	for i := start; i < end; i++ {
 		prefix := "  "
@@ -1593,28 +1664,35 @@ func renderCandidateList(cands []sourceCandidate, cursor int, checked map[string
 			prefix = SelArrowStyle.Render("▶ ")
 			labelStyle = SelArrowStyle // 光标行文字高亮（橙色粗体，与 ▶ 同色系）
 		}
-		label, sec := cands[i].label, ""
-		if anySecondary {
-			// 超列宽截断加 …（仅 colW 封顶 24 时可能触发），再补齐空格对齐类型列
-			if w := displayWidth(label); w > colW {
-				label = runewidth.Truncate(label, colW, "…")
-			}
-			label = padDisplayWidth(label, colW)
-			sec = cands[i].secondary
-			// 窄终端截断：可用宽 avail = maxRowW-槽位6-colW-间隔2，超宽按 avail 截断加 …；
-			// avail<4 时 …+残字符已无信息量，整段置空
-			if avail := maxRowW - 6 - colW - 2; maxRowW > 0 && displayWidth(sec) > avail {
-				if avail < 4 {
-					sec = ""
-				} else {
-					sec = runewidth.Truncate(sec, avail, "…")
-				}
-			}
-			if sec != "" {
-				sec = "  " + hlLabel(sec, filter, DetailDimStyle)
+		label := cands[i].label
+		if !anySecondary {
+			// 单列列表：沿用整段子序列高亮，视觉零变化
+			b.WriteString(prefix + hotSlot(cands[i].hot) + mark + hlLabel(label, filter, labelStyle) + "\n")
+			continue
+		}
+		// 三列：命中先按拼接串定位（截断前），再截断/补齐，最后按命中下标渲染——
+		// 过滤词横跨别名与参数时两列都要有高亮，且截断不影响命中判定
+		sec := cands[i].secondary
+		labHits, secHits := columnHits(label, sec, filter)
+		if displayWidth(label) > colW { // 超列宽截断加 …（仅封顶 24 时可能触发）
+			labHits = cutHits(labHits, keptRunes(label, colW))
+			label = runewidth.Truncate(label, colW, "…")
+		}
+		label = padDisplayWidth(label, colW)
+		// 窄终端截断：可用宽 avail = maxRowW-槽位6-colW-间隔2，超宽按 avail 截断加 …；
+		// avail<4 时连"…+残字符"都无信息量，参数列置空
+		if avail := maxRowW - 6 - colW - 2; maxRowW > 0 && displayWidth(sec) > avail {
+			if avail < 4 {
+				sec = ""
+			} else {
+				secHits = cutHits(secHits, keptRunes(sec, avail))
+				sec = runewidth.Truncate(sec, avail, "…")
 			}
 		}
-		b.WriteString(prefix + hotSlot(cands[i].hot) + mark + hlLabel(label, filter, labelStyle) + sec + "\n")
+		if sec != "" {
+			sec = "  " + hlByHits(sec, secHits, DetailDimStyle)
+		}
+		b.WriteString(prefix + hotSlot(cands[i].hot) + mark + hlByHits(label, labHits, labelStyle) + sec + "\n")
 	}
 	if len(cands) > end {
 		b.WriteString(keycapHint(fmt.Sprintf("   …共%d项", len(cands))) + "\n")

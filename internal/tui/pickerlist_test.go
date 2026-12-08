@@ -201,6 +201,63 @@ func TestFRPFilterHighlightsSecondary(t *testing.T) {
 	}
 }
 
+// 跨段过滤词两列都要高亮:别名 x、参数 tcp,过滤 xp → 别名列的 x 与参数列的 p 各带 FilterHitStyle。
+func TestFRPFilterCrossHighlight(t *testing.T) {
+	setupFRPStore(t, frp.Conn{Name: "x", Type: frp.TypeTCP, ServerAddr: "frp.internal", ServerPort: 7000, RemotePort: 6001})
+	old := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.ANSI256)
+	defer lipgloss.SetColorProfile(old)
+	app := newTestApp()
+	app.openSourcePicker(3)
+	app.pickerDirFilter = "xp"
+	raw := app.View()
+	if !strings.Contains(raw, FilterHitStyle.Render("x")) || !strings.Contains(raw, FilterHitStyle.Render("p")) {
+		t.Fatalf("跨段过滤词应在两列各有高亮,got %q", stripANSI(raw))
+	}
+}
+
+// 过滤态列宽稳定:类型列按未过滤全集定宽,滤掉长别名行也不左移。
+func TestFRPListColumnStableUnderFilter(t *testing.T) {
+	setupFRPStore(t,
+		frp.Conn{Name: "x", Type: frp.TypeTCP, ServerAddr: "frp.internal", ServerPort: 7000, RemotePort: 6001},
+		frp.Conn{Name: "order", Alias: "生产-订单服务", Type: frp.TypeSTCP, ServerAddr: "frps.example.com", ServerPort: 7000,
+			ServerName: "order", SecretKey: "k", User: "root"},
+	)
+	app := newTestApp()
+	app.openSourcePicker(3)
+	unfiltered := frpTypeCols(stripANSI(app.View()))
+	app.pickerDirFilter = "6001" // 只剩 x 行
+	filtered := frpTypeCols(stripANSI(app.View()))
+	if len(filtered) != 1 {
+		t.Fatalf("过滤后应只剩 x 行,实际 %d 行带类型词", len(filtered))
+	}
+	assertTypeCol(t, filtered, unfiltered[0])
+}
+
+// 别名截断后的高亮:命中落在保留段内照常高亮;落在被截掉的尾部不高亮,但行保留、列不乱。
+func TestFRPListHighlightSurvivesTruncation(t *testing.T) {
+	c := stcpConn("svc")
+	c.Name, c.Alias = "long", "abcdefghijklmnopqrstuvwxy" // 25 列,截到 24(23 字母 + …)
+	setupFRPStore(t, c)
+	old := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.ANSI256)
+	defer lipgloss.SetColorProfile(old)
+	app := newTestApp()
+	app.openSourcePicker(3)
+	app.pickerDirFilter = "w" // 第 23 个字母,保留段内
+	raw := app.View()
+	if !strings.Contains(raw, FilterHitStyle.Render("w")) {
+		t.Fatalf("保留段内的命中应高亮,got %q", stripANSI(raw))
+	}
+	assertTypeCol(t, frpTypeCols(stripANSI(raw)), 1+6+24+2)
+	app.pickerDirFilter = "y" // 第 25 个字母,已被截掉
+	raw = app.View()
+	if strings.Contains(raw, FilterHitStyle.Render("y")) {
+		t.Fatalf("被截掉的命中不应高亮,got %q", stripANSI(raw))
+	}
+	assertTypeCol(t, frpTypeCols(stripANSI(raw)), 1+6+24+2)
+}
+
 // borderedOf 统计 View 里带左右双边框(┃…┃)的弹窗行数。
 func borderedOf(view string) int {
 	n := 0
@@ -260,12 +317,22 @@ func TestFRPFormInputColumnFixed(t *testing.T) {
 	var cols []int
 	for step := 1; step <= 5; step++ { // serverAddr/token/secretKey/serverName/user
 		typeRunes(app, "z")
+		if step == 1 {
+			old := lipgloss.ColorProfile()
+			lipgloss.SetColorProfile(termenv.ANSI256)
+			raw := app.View()
+			lipgloss.SetColorProfile(old)
+			if !strings.Contains(raw, DetailDimStyle.Render(" frps 地址,host[:port],默认端口 7000")) {
+				t.Fatal("说明行应经 DetailDimStyle 暗色渲染")
+			}
+		}
 		zc, lc, hint := -1, -1, false
 		for _, l := range strings.Split(stripANSI(app.View()), "\n") {
-			if c := lineCol(l, "z"); c >= 0 {
-				zc = c
+			start := strings.Index(l, "┃")
+			if c := lineCol(boxInterior(l), "z"); c >= 0 {
+				zc = displayWidth(l[:start+len("┃")]) + c
 				if step == 1 {
-					lc = lineCol(l, "serverAddr")
+					lc = displayWidth(l[:start+len("┃")]) + lineCol(boxInterior(l), "serverAddr")
 				}
 			}
 			// 说明必须是独立于标签行的暗色行(改动前它裹在标签括号里,与标签同行)

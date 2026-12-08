@@ -25,6 +25,7 @@ type sourceCandidate struct {
 	dir       bool   // 目录条目（浏览态 Enter 进入而非打开）
 	hot       bool   // 常用（衰减分 ≥ 0.99），渲染层据此开 ★ 槽位，不再拼进 label
 	secondary string // 右侧暗色辅列（FRP:类型 + 参数）；空 = 该列表单列
+	colW      int    // 列表级 label 列宽提示:>0 时渲染层直接采用,0=按当前 cands 计算。FRP 由数据层按未过滤全集预计算,打过滤词时列不跳(picker-align 最终评审)
 }
 
 type candidatesMsg struct {
@@ -308,9 +309,14 @@ func fetchFRPDirCmd(user, host string, port int, path, password string) tea.Cmd 
 	}
 }
 
+// frpNewRowLabel FRP L0 新建连接行文案(picker-align 最终评审:抽常量,列宽预计算与建行共用)。
+const frpNewRowLabel = "+ 新建连接"
+
 // frpConnCandidates FRP L0 候选：+ 新建连接 恒在首位，其后已存记录（频次降序）。
 // label：展示别名（空回落 name）；secondary：类型补齐 4 列 + 两空格 + 关键参数
 // （frp 官方字段，所见即 frpc 参数），渲染层拆三列按最宽别名定宽对齐（picker-align）。
+// 列宽 colW 按**未过滤全集**（全部连接 + 新建行）预计算、封顶 24，随候选带下
+// （picker-align 最终评审）：打过滤词滤掉长别名行时类型列不左移。
 // frp-path-hide：日志路径不进列表——超长路径撑爆弹窗，路径仅在 C-e 编辑回填时可见。
 func frpConnCandidates(filter string) []sourceCandidate {
 	var conns []sourceCandidate
@@ -334,14 +340,25 @@ func frpConnCandidates(filter string) []sourceCandidate {
 		})
 	}
 	conns = sortCandidatesHot(conns, usageFRPConn, true)
+	// 列宽按未过滤全集求（过滤在后排，词态隐藏 +new 不影响此处取宽），封顶 24
+	colW := displayWidth(frpNewRowLabel)
+	for _, c := range conns {
+		if w := displayWidth(c.label); w > colW {
+			colW = w
+		}
+	}
+	if colW > 24 {
+		colW = 24
+	}
 	f := strings.TrimSpace(filter)
 	out := []sourceCandidate{}
 	if f == "" {
-		out = append(out, sourceCandidate{label: "+ 新建连接", value: "+new"}) // 词态隐藏 +new(在找不新建)
+		out = append(out, sourceCandidate{label: frpNewRowLabel, value: "+new", colW: colW}) // 词态隐藏 +new(在找不新建)
 	}
 	for _, c := range conns {
 		// 子序列(tui-picker-unify),picker-align:过滤域跨别名与参数两段,拆列不得丢行
 		if f == "" || isSubseq(c.label+"  "+c.secondary, f) {
+			c.colW = colW // 每一行都带同一个列表级列宽(picker-align 最终评审)
 			out = append(out, c)
 		}
 	}
