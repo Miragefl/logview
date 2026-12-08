@@ -64,6 +64,22 @@ func TestVisibleLinesNoSearchBarReserve(t *testing.T) {
 	}
 }
 
+// 无 ? 帮助项的模式(搜索弹窗态)下,页脚为 Esc 项预留宽度:80 列仍能看到取消键。
+func TestFooterKeepsEscInSearchMode(t *testing.T) {
+	app := newTestApp()
+	app.width = 80
+	app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	f := stripANSI(app.renderFooter())
+	if !strings.Contains(f, "Esc 取消") {
+		t.Fatalf("80 列搜索态页脚应保留 Esc 取消: %q", f)
+	}
+	for _, l := range strings.Split(f, "\n") {
+		if displayWidth(l) > 80 {
+			t.Fatalf("页脚行超宽 %d: %q", displayWidth(l), l)
+		}
+	}
+}
+
 // 时间条件反馈随输入行留在弹窗内(底栏移除后不丢)。
 func TestSearchTimeFeedbackInPopup(t *testing.T) {
 	app := newTestApp()

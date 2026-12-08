@@ -40,7 +40,7 @@ func (a *App) buildSearchPopup() []string {
 func (a *App) searchInputLines() string {
 	s := a.inputLine(a.searchInput, a.searchCursor, "输入搜索词，支持 field:value AND/OR") + "\n"
 	if fb := strings.TrimSpace(a.timeFeedback(parseSearchQuery(a.searchInput))); fb != "" {
-		s += fb + "\n"
+		s += " " + fb + "\n" // 补 1 空格与输入行同缩进
 	}
 	return s
 }

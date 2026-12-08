@@ -286,22 +286,37 @@ func joinHelpItems(items []helpItem) string {
 	return strings.Join(parts, "  ")
 }
 
-// fitHelpItems 按显示宽度装配提示条：key 含 ? 的帮助项保证保留，装不下的项
-// 从该处截断（不跳过保留后面的项）。规则：帮助项之前的项按原序累加（首项无间隔，
-// 其后每项 +2 间隔），同时为帮助项预留 帮助项宽+2；遇第一个装不下即停；随后追加
-// 帮助项（按构造必装得下）；其后的项继续按原序累加（不再预留），同样遇装不下即停。
+// fitHelpItems 按显示宽度装配提示条：关键项保证保留，装不下的项从该处截断
+// （不跳过保留后面的项）。关键项 = 第一个 key 含 ? 的项；该分支没有 ? 项时取
+// 第一个 key 含 Esc 的项（各弹窗态的提示基本以 Esc 收尾）。规则：关键项之前的
+// 项按原序累加（首项无间隔，其后每项 +2 间隔），同时为关键项预留 关键项宽+2，
+// 遇第一个装不下即停；关键项自身放不下（itemW > w）时不追加；其后的项继续按
+// 原序累加（不再预留），同样遇装不下即停。
 func fitHelpItems(items []helpItem, w int) string {
-	helpIdx := -1
+	criticalIdx := -1
 	for i, it := range items {
 		if strings.Contains(it.key, "?") {
-			helpIdx = i
+			criticalIdx = i
 			break
 		}
 	}
-	itemW := func(it helpItem) int { return displayWidth(it.key + " " + it.desc) }
+	if criticalIdx < 0 { // 无 ? 项的模式（搜索弹窗等）：Esc 取消类提示兜底保留
+		for i, it := range items {
+			if strings.Contains(it.key, "Esc") {
+				criticalIdx = i
+				break
+			}
+		}
+	}
+	itemW := func(it helpItem) int {
+		if it.key == "" { // 纯状态徽章无 key 前缀，与 joinHelpItems 输出一致
+			return displayWidth(it.desc)
+		}
+		return displayWidth(it.key + " " + it.desc)
+	}
 	reserve := 0
-	if helpIdx >= 0 {
-		reserve = itemW(items[helpIdx]) + 2
+	if criticalIdx >= 0 {
+		reserve = itemW(items[criticalIdx]) + 2
 	}
 	var kept []helpItem
 	used := 0
@@ -317,20 +332,20 @@ func fitHelpItems(items []helpItem, w int) string {
 		kept = append(kept, it)
 		return true
 	}
-	for i := 0; i < helpIdx; i++ { // 帮助项之前的项（含预留）
+	for i := 0; i < criticalIdx; i++ { // 关键项之前的项（含预留）
 		if !add(items[i]) {
 			break
 		}
 	}
-	if helpIdx >= 0 { // 帮助项（预留已保证装得下）
-		used += itemW(items[helpIdx])
+	if criticalIdx >= 0 && itemW(items[criticalIdx]) <= w { // 关键项放不下则不追加
+		used += itemW(items[criticalIdx])
 		if len(kept) > 0 {
 			used += 2
 		}
-		kept = append(kept, items[helpIdx])
+		kept = append(kept, items[criticalIdx])
 	}
-	reserve = 0 // 帮助项之后的项不再预留
-	for i := helpIdx + 1; i < len(items); i++ {
+	reserve = 0 // 关键项之后的项不再预留
+	for i := criticalIdx + 1; i < len(items); i++ {
 		if !add(items[i]) {
 			break
 		}
