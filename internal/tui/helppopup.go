@@ -101,59 +101,95 @@ func renderHelpSection(sec helpSection) string {
 	return b.String()
 }
 
-// helpSplitIndex 双栏切分点（左栏组数，≥1 且 <len）：遍历 k，取 max(前 k 组高, 总高-前 k 组高)
-// 最小者，并列取靠前——两栏高度差最小的分组边界。
-func helpSplitIndex(secs []helpSection) int {
+// renderHelpSections 依序渲染一组分组（完整内容，不截断、不带提示）。
+func renderHelpSections(secs []helpSection) string {
+	var b strings.Builder
+	for _, sec := range secs {
+		b.WriteString(renderHelpSection(sec))
+	}
+	return b.String()
+}
+
+// helpKept 一栏在预算内按序保留的分组数与保留行数（单一事实源，切分与渲染共用）：
+// 该栏总高 ≤ budget → 全留；首组本体都放不下 → 保留 0 组；否则首组必留，其后逐组累加，
+// 给提示行预留 1 行：已留高 + 该组高 + 1 > budget 即停（因此 n ≥ 1 时 keptH ≤ budget-1，
+// “首组恰好填满预算”的省略场景即首组高 == budget）。
+func helpKept(secs []helpSection, budget int) (n, keptH int) {
 	total := 0
 	for _, sec := range secs {
 		total += sectionHeight(sec)
 	}
-	best, bestMax := 1, -1
-	acc := 0
+	if total <= budget {
+		return len(secs), total
+	}
+	first := sectionHeight(secs[0])
+	if first > budget {
+		return 0, 0
+	}
+	n, keptH = 1, first
+	for n < len(secs) {
+		h := sectionHeight(secs[n])
+		if keptH+h+1 > budget {
+			break
+		}
+		keptH += h
+		n++
+	}
+	return n, keptH
+}
+
+// helpSplitIndex 预算感知的双栏切分点（左栏组数）：遍历切分点，代价 = 两栏被丢弃行数之和
+// （各栏总高 − helpKept 保留行数），取代价最小者——丢整组的损失最小；并列取两栏原始高度
+// 较大者更小者（越均衡越好）；再并列取靠前。两栏都装得下时代价全为 0，退化为均衡切分。
+// len(secs) < 2 时返回 len(secs)（调用方走单栏）。
+func helpSplitIndex(secs []helpSection, budget int) int {
+	if len(secs) < 2 {
+		return len(secs)
+	}
+	heights := make([]int, len(secs))
+	sum := 0
+	for i, sec := range secs {
+		heights[i] = sectionHeight(sec)
+		sum += heights[i]
+	}
+	best, bestCost, bestMax := 1, -1, -1
 	for k := 1; k < len(secs); k++ {
-		acc += sectionHeight(secs[k-1])
-		if m := max(acc, total-acc); bestMax < 0 || m < bestMax {
-			best, bestMax = k, m
+		lt := 0
+		for i := 0; i < k; i++ {
+			lt += heights[i]
+		}
+		rt := sum - lt
+		_, lh := helpKept(secs[:k], budget)
+		_, rh := helpKept(secs[k:], budget)
+		cost := (lt - lh) + (rt - rh)
+		m := max(lt, rt)
+		if bestCost < 0 || cost < bestCost || (cost == bestCost && m < bestMax) {
+			best, bestCost, bestMax = k, cost, m
 		}
 	}
 	return best
 }
 
-// renderHelpColumn 按预算累加分组（组为单位，保持分组完整），返回（内容, 是否被截断）。
-// 全部装下 → (内容, false)；装不下时停在其一组前并追加提示行——提示行本身也放不下
-// （acc+1 > budget）时从末尾丢组直到放得下（至少保留首组）。
-func renderHelpColumn(secs []helpSection, budget int) (string, bool) {
-	n, acc := 0, 0 // n = 完整放入的组数，acc = 其高度和
-	for n < len(secs) {
-		h := sectionHeight(secs[n])
-		if acc+h > budget {
-			break
-		}
-		acc += h
-		n++
+// renderHelpColumn 按预算渲染一栏（组为单位保持分组完整，含截断提示）：
+// 该栏总高 ≤ budget → 全量渲染；n == 0（连首组都放不下）→ 只输出提示行；
+// n ≥ 1 且保留高 + 1 > budget（首组恰好填满预算）→ 省略提示行；否则追加提示行。
+func renderHelpColumn(secs []helpSection, budget int) string {
+	total := 0
+	for _, sec := range secs {
+		total += sectionHeight(sec)
 	}
-	if n == len(secs) {
-		var b strings.Builder
-		for _, sec := range secs {
-			b.WriteString(renderHelpSection(sec))
-		}
-		return b.String(), false
+	n, keptH := helpKept(secs, budget)
+	body := renderHelpSections(secs[:n])
+	if total > budget && (n == 0 || keptH+1 <= budget) {
+		body += keycapHint(" 放大终端查看更多") + "\n"
 	}
-	// 提示行放不下时从末尾丢组（至少保留首组）
-	for n > 1 && acc+1 > budget {
-		n--
-		acc -= sectionHeight(secs[n])
-	}
-	var b strings.Builder
-	for i := 0; i < n; i++ {
-		b.WriteString(renderHelpSection(secs[i]))
-	}
-	b.WriteString(keycapHint(" 放大终端查看更多") + "\n")
-	return b.String(), true
+	return body
 }
 
-// buildHelpPopup 宽终端（≥100 列）双栏均衡切分；高度按预算（vl-4：标题 + 分隔线 + 上下边框）
-// 控制，装不下时按分组边界截断并提示。
+// buildHelpPopup 宽终端双栏切分（预算感知，按丢弃损失选切分点）；高度按预算
+// （vl-4：标题 + 分隔线 + 上下边框，不足 6 取 6）控制，装不下时按分组边界截断并提示。
+// 双栏条件内容驱动：切分后两栏完整内容 + 中缝 2 + 边框 2 + 余量 4 放不进终端宽
+// （即 a.width < lw+rw+10）时退回单栏——避免 lipgloss 对超宽行强制折行把盒撑高。
 func (a *App) buildHelpPopup(vl int) []string {
 	sections := helpSections()
 
@@ -164,17 +200,19 @@ func (a *App) buildHelpPopup(vl int) []string {
 
 	var body string
 	var boxW int
-	if a.width >= 100 {
-		// 双栏：均衡切分点，左右栏各按预算渲染；宽度 = 两栏内容 + 中缝 2 列
-		k := helpSplitIndex(sections)
-		left, _ := renderHelpColumn(sections[:k], budget)
-		right, _ := renderHelpColumn(sections[k:], budget)
-		boxW = a.popupWidth(popupContentMax(left)+2+popupContentMax(right), 52)
+	k := helpSplitIndex(sections, budget)
+	lw := popupContentMax(renderHelpSections(sections[:k]))
+	rw := popupContentMax(renderHelpSections(sections[k:]))
+	if a.width >= lw+rw+10 {
+		// 双栏：左右栏各按预算渲染；宽度 = 两栏完整内容 + 中缝 2 列
+		left := renderHelpColumn(sections[:k], budget)
+		right := renderHelpColumn(sections[k:], budget)
+		boxW = a.popupWidth(lw+2+rw, 52)
 		body = lipgloss.JoinHorizontal(lipgloss.Top,
 			strings.TrimRight(left, "\n"), "  ", strings.TrimRight(right, "\n")) + "\n"
 	} else {
 		// 单栏：全部分组按预算渲染，装不下时提示
-		single, _ := renderHelpColumn(sections, budget)
+		single := renderHelpColumn(sections, budget)
 		boxW = a.popupWidth(popupContentMax(single), 52)
 		body = single
 	}
